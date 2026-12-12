@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Biobodinc. Part of MyAI Academy.
 import type { MemoryCategory, MemoryRead } from "@myai/api-client";
 import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -81,7 +83,7 @@ export function MemoryPage() {
           <Field label="Category" htmlFor="memory-category">
             <select
               id="memory-category"
-              className="h-10 w-full rounded-xl border border-border bg-bg px-3 text-sm"
+              className="h-10 w-full rounded border border-border bg-bg px-3 text-sm"
               value={category}
               onChange={(e) => {
                 setCategory(e.target.value as MemoryCategory);

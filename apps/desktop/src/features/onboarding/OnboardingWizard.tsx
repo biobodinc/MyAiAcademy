@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Biobodinc. Part of MyAI Academy.
 /**
  * First-run flow (spec §87). Progress is persisted in preferences.onboarding_step so a
  * closed app resumes where it left off. Steps that belong to later phases are shown as
@@ -57,7 +59,14 @@ const TITLES: Record<OnboardingStep, string> = {
 
 export function OnboardingWizard() {
   const prefs = usePreferences();
-  if (!prefs.data) return <Spinner />;
+  // Centred and labelled: an unstyled spinner at the top-left of an otherwise empty window
+  // reads as a blank app rather than as a wait.
+  if (!prefs.data)
+    return (
+      <div className="flex h-full items-center justify-center p-8">
+        <Spinner label="Loading your preferences…" />
+      </div>
+    );
   return (
     <WizardSteps
       initialStep={prefs.data.onboarding_step}
@@ -424,7 +433,7 @@ function LocalModelStep({ onNext, onBack }: { onNext: () => void; onBack: () => 
       )}
       {(models.isPending || recommended.isPending) && <Spinner />}
       {entry?.catalog && (
-        <div className="rounded-xl border border-border bg-bg p-4">
+        <div className="rounded border border-border bg-bg p-4">
           <div className="font-semibold">{entry.name}</div>
           <div className="text-xs text-fg-muted">
             {entry.catalog.parameters_billion}B · about{" "}

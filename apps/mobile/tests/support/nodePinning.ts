@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Biobodinc. Part of MyAI Academy.
 /**
  * A pinning transport for Node, so the client can be tested against a real TLS socket.
  *
@@ -102,7 +104,7 @@ export function nodePinnedTransport(): PinnedTransport {
             res.on("data", (chunk: Buffer) => chunks.push(chunk));
             res.on("end", () => {
               const text = Buffer.concat(chunks).toString("utf8");
-              let body: unknown = null;
+              let body: unknown;
               try {
                 body = text ? JSON.parse(text) : null;
               } catch {

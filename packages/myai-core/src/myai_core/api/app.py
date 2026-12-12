@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Biobodinc. Part of MyAI Academy.
 """FastAPI application factory."""
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from myai_core.api.routes import (
     preferences,
     privacy,
     profile,
+    projects,
     security,
     skills,
     status,
@@ -85,6 +88,7 @@ ROUTER_SCOPES: tuple[tuple[Any, Capability, Capability], ...] = (
     (jobs_routes, Capability.SKILLS_READ, Capability.SKILLS_TRAIN),
     (audit, Capability.ACTIVITY_READ, Capability.ACTIVITY_READ),
     (privacy, Capability.ACTIVITY_READ, Capability.ACTIVITY_READ),
+    (projects, Capability.PROJECTS_READ, Capability.PROJECTS_WRITE),
     (security, Capability.STATUS_READ, Capability.STATUS_READ),
     (models, Capability.MODELS_READ, Capability.MODELS_MANAGE),
     (chat, Capability.CHAT_READ, Capability.CHAT_WRITE),

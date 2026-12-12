@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Biobodinc. Part of MyAI Academy.
 /** The handful of pieces every screen is built from. */
 
 import type { ReactNode } from "react";
@@ -60,7 +62,10 @@ export function Button({
       style={({ pressed }) => [
         styles.button,
         {
-          backgroundColor: primary ? palette.accent : "transparent",
+          // Ink carries the action, as it does on the desktop app and the website. Rust is
+          // reserved for signalling state, so the three surfaces follow one rule rather than
+          // each making its own reasonable-looking choice.
+          backgroundColor: primary ? palette.text : "transparent",
           borderWidth: primary ? 0 : 1,
           borderColor: palette.border,
           opacity: inactive ? 0.45 : pressed ? 0.8 : 1,
@@ -68,9 +73,9 @@ export function Button({
       ]}
     >
       {busy ? (
-        <ActivityIndicator color={primary ? palette.accentText : palette.text} />
+        <ActivityIndicator color={primary ? palette.background : palette.text} />
       ) : (
-        <Text style={[styles.buttonLabel, { color: primary ? palette.accentText : palette.text }]}>
+        <Text style={[styles.buttonLabel, { color: primary ? palette.background : palette.text }]}>
           {label}
         </Text>
       )}

@@ -1,39 +1,87 @@
 @import "tailwindcss";
+@import "./fonts.css";
+
+/* Design notes, so the next person changing this knows what is deliberate.
+ *
+ * The palette is warm ink on warm paper, with one rust signal colour used sparingly.
+ * It is emphatically not the violet-to-indigo that generated interfaces default to —
+ * that hue is the single clearest tell that nobody chose it. Warm neutrals also suit
+ * what this project actually is: something that runs on your own machine, documented
+ * plainly, rather than a hosted service selling itself.
+ *
+ * The faces are served from /public rather than next/font/google. That import fetches from
+ * Google at build time, so a cold build with no network — CI's build — failed outright with
+ * eighteen unresolved-module errors while passing locally off a warm cache. Self-hosting
+ * removes the build-time dependency and a DNS lookup plus a TLS handshake per visitor.
+ *
+ * Three faces, each with a job. A serif carries display text, because an editorial
+ * voice is the opposite of a template. The body face is a grotesque with some
+ * engineering character. Monospace is reserved for anything factual — versions,
+ * phases, states, hashes — so the reader can tell a claim from a measurement at a glance.
+ *
+ * Depth is carried by three paper levels and one warm-tinted shadow, not by outlines on
+ * everything. Pure-black shadows on a warm ground read as grey sludge, so the shadow
+ * colour is mixed from the ink.
+ */
 
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
   --color-bg: var(--bg);
   --color-bg-elevated: var(--bg-elevated);
+  --color-bg-sunken: var(--bg-sunken);
   --color-fg: var(--fg);
   --color-fg-muted: var(--fg-muted);
+  --color-fg-faint: var(--fg-faint);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-accent: var(--accent);
   --color-accent-fg: var(--accent-fg);
   --color-accent-soft: var(--accent-soft);
+
+  /* Squared off. A 2px radius reads as considered; a pill reads as a default. */
+  --radius-sharp: 2px;
+  --radius-panel: 4px;
+
+  --shadow-raised: 0 1px 2px var(--shadow-weak), 0 10px 24px -16px var(--shadow-mid);
+  --shadow-lifted: 0 2px 4px var(--shadow-weak), 0 18px 40px -20px var(--shadow-mid);
 }
 
 :root {
-  --bg: #f6f7fb;
+  --bg: #fbfaf7;
   --bg-elevated: #ffffff;
-  --fg: #14161f;
-  --fg-muted: #5c6275;
-  --border: #e2e5ee;
-  --accent: #6d4aff;
+  --bg-sunken: #f3f1ea;
+  --fg: #1a1a17;
+  --fg-muted: #6b6961;
+  --fg-faint: #9c988c;
+  --border: #e0ddd4;
+  --border-strong: #cbc6b8;
+  --accent: #a83e20;
   --accent-fg: #ffffff;
-  --accent-soft: #ece7ff;
+  --accent-soft: #f5e9e3;
+  --shadow-weak: rgb(26 26 23 / 0.05);
+  --shadow-mid: rgb(26 26 23 / 0.22);
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1016;
-    --bg-elevated: #161925;
-    --fg: #eef0f6;
-    --fg-muted: #9aa1b8;
-    --border: #262b3c;
-    --accent: #8b6dff;
-    --accent-fg: #0e1016;
-    --accent-soft: #25204a;
+    --bg: #141412;
+    --bg-elevated: #1d1c19;
+    --bg-sunken: #100f0e;
+    --fg: #edeae2;
+    --fg-muted: #9a968b;
+    --fg-faint: #6f6b62;
+    --border: #2e2c27;
+    --border-strong: #433f37;
+    /* Lifted from the light-mode rust: #a83e20 on this ground would sit under 3:1. */
+    --accent: #e2724c;
+    --accent-fg: #141412;
+    --accent-soft: #2e1e17;
+    --shadow-weak: rgb(0 0 0 / 0.4);
+    --shadow-mid: rgb(0 0 0 / 0.6);
   }
 }
 
@@ -44,6 +92,118 @@ html {
 
 body {
   @apply bg-bg text-fg font-sans antialiased;
-  /* Long paths and URLs must wrap rather than widen the page on a phone. */
+  /* Long paths, URLs and hashes must wrap rather than widen the page on a phone. */
   overflow-wrap: break-word;
+}
+
+/* One focus treatment everywhere, so a keyboard user is never guessing. */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 1px;
+}
+
+/* Display type is set tight and optically aligned. Serifs at large sizes need
+ * negative tracking that would be wrong at body size, so it lives here rather
+ * than being sprinkled per-heading. */
+.display {
+  @apply font-serif font-normal;
+  letter-spacing: -0.02em;
+  line-height: 1.04;
+}
+
+/* Factual text: phases, versions, states, counts, hashes. */
+.datum {
+  @apply font-mono;
+  font-size: 0.8125rem;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A section label. Used often enough that repeating four utilities was a smell.
+ *
+ * Deliberately sets no colour. These classes are plain CSS and therefore unlayered, so they
+ * beat Tailwind's layered utilities whatever the class order in the markup — a `.eyebrow`
+ * that set its own colour would silently ignore `text-accent` next to it. Type here, colour
+ * at the call site. */
+.eyebrow {
+  @apply font-mono uppercase;
+  font-size: 0.6875rem;
+  letter-spacing: 0.1em;
+}
+
+/* Raised paper. Hover lifts rather than recolours, which reads as physical. */
+/* Tailwind v4 cannot `@apply` a class declared in this sheet, so the two share a
+ * selector list rather than one extending the other. */
+.panel,
+.panel-interactive {
+  @apply rounded-panel border border-border bg-bg-elevated;
+  box-shadow: var(--shadow-raised);
+}
+
+.panel-interactive {
+  transition:
+    box-shadow 200ms cubic-bezier(0.2, 0, 0, 1),
+    transform 200ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 200ms ease;
+}
+
+.panel-interactive:hover {
+  box-shadow: var(--shadow-lifted);
+  border-color: var(--border-strong);
+  transform: translateY(-2px);
+}
+
+/* Sunken well, for anything quoted verbatim: commands, hashes, logs. */
+.well {
+  @apply rounded-sharp border border-border bg-bg-sunken font-mono;
+}
+
+/* The hero's ground. A faint ruled grid, fading out downward, so the page opens with
+ * texture instead of an empty rectangle. Masked rather than faded with opacity so the
+ * lines never sit on top of text. */
+.ruled {
+  position: relative;
+  isolation: isolate;
+}
+
+.ruled::before {
+  content: "";
+  position: absolute;
+  inset: -2rem -50vw 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 64px 64px;
+  mask-image: linear-gradient(to bottom, rgb(0 0 0 / 0.55), transparent 70%);
+  pointer-events: none;
+}
+
+/* One entrance, orchestrated by a small stagger, rather than ten competing ones. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.animate-rise {
+  animation: rise 520ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise {
+    animation: none;
+  }
+  .panel-interactive {
+    transition: none;
+  }
+  .panel-interactive:hover {
+    transform: none;
+  }
 }

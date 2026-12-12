@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2026 Biobodinc. Part of MyAI Academy.
 /** Single source for the disclosures shown on the website. Mirror README.md. */
 export const DISCLOSURES = [
   {
@@ -7,11 +9,11 @@ export const DISCLOSURES = [
   },
   {
     title: "No signed installers are published yet.",
-    body: "The release workflow builds Windows, macOS and Linux packages and CLI archives, but nothing has been signed, notarised or uploaded to GitHub Releases, Google Play or the App Store. Downloads say “Not available yet” until that happens.",
+    body: "The release workflow builds Windows, Linux and macOS packages and CLI archives, but nothing has been published to the download page, to Google Play or to the App Store. No build is signed by a certificate authority, and self-signing cannot change that: Windows reports a self-signed signature as untrusted and SmartScreen warns anyway, and Gatekeeper accepts only an Apple-issued Developer ID certificate with notarisation. So Windows warns on first run and macOS refuses the first launch until you allow it in Privacy & Security. The download page says exactly which prompt each system shows and what to do about it. Every published file is listed with its SHA-256 so it can be checked, which is what an unsigned build can honestly offer instead.",
   },
   {
-    title: "The mobile app is a skeleton.",
-    body: "It shows its connection state truthfully (“not paired”) and nothing else. Pairing, chat and controls arrive in Phase 6.",
+    title: "The phone app can only pair, and cannot finish even that yet.",
+    body: "It has two screens: a status screen that reports its connection state truthfully, and a pairing screen that scans the QR or takes a pasted code and makes you compare the certificate fingerprint before it trusts anything. Chat, status detail and training control from the phone are not built. Pairing itself cannot complete in Expo Go either — see below.",
   },
   {
     title: "Knowledge retrieval is keyword-based, not semantic.",
@@ -34,8 +36,8 @@ export const DISCLOSURES = [
     body: "The computer side is built and tested: the listener, the certificate, the pairing code and the QR that carries the fingerprint to pin. The phone side is not finished, because pinning a self-signed certificate in React Native needs a native module and a device build, and we will not ship a connection that has never been made on real hardware. The app reports itself unpaired, which is the truth.",
   },
   {
-    title: "There are no accounts, and nothing signs in.",
-    body: "This build has no account server and no code path that would send anything to one. Everything stays on the machine it runs on. An account is planned as the way to get installers and to sign in on more than one device; until it exists, the app, the command line and this site all say there is none rather than implying otherwise.",
+    title: "The account server exists in the repository, but is not running anywhere.",
+    body: "An account server is now written and tested \u2014 sign-up with email confirmation, sign-in with a password or with Google, Apple or Facebook, device pairing and revocation \u2014 and this site has pages for it. Nothing is deployed: the published site is built without an account server configured, so those pages say there is none rather than showing a form that posts into the void. The desktop app and the command line still have no account code path at all. When it does run, it will hold an email address, a hashed password, which devices you have added, and a log of account activity \u2014 never your conversations, memories, files or model weights.",
   },
   {
     title: "Pairing grants access to programs on your machine, not to other machines.",
@@ -55,4 +57,4 @@ export const DISCLOSURES = [
   },
 ] as const;
 
-export const DISCLOSURES_UPDATED = "2026-09-11";
+export const DISCLOSURES_UPDATED = "2026-09-30";
