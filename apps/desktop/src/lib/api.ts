@@ -25,7 +25,7 @@ import {
 } from "@myai/api-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { getServiceCredentials } from "./tauri";
+import { getServiceCredentials, getServiceState } from "./tauri";
 
 export const api = createLocalServiceClient(async () => {
   const creds = await getServiceCredentials();
@@ -34,6 +34,7 @@ export const api = createLocalServiceClient(async () => {
 
 export const keys = {
   status: ["status"] as const,
+  serviceState: ["shell", "service-state"] as const,
   hardware: ["hardware"] as const,
   metrics: ["hardware", "metrics"] as const,
   benchmark: ["hardware", "benchmark"] as const,
@@ -53,6 +54,21 @@ async function unwrap<T>(promise: Promise<{ data?: T; error?: unknown }>): Promi
   const { data, error } = await promise;
   if (error) throw error instanceof Error ? error : new Error(JSON.stringify(error));
   return data as T;
+}
+
+/**
+ * The Tauri shell's view of the service process, polled for as long as the app is open.
+ *
+ * Shared by the gate that blocks the UI and the sidebar pill, so the two cannot disagree
+ * about whether the service is alive — and so the interval is written down once. The call
+ * reads a field behind a mutex in the same process, so polling it is close to free.
+ */
+export function useServiceState() {
+  return useQuery({
+    queryKey: keys.serviceState,
+    queryFn: getServiceState,
+    refetchInterval: (q) => (q.state.data?.kind === "running" ? 3000 : 1000),
+  });
 }
 
 export function useStatus(refetchInterval = 10_000) {

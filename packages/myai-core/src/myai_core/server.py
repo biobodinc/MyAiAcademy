@@ -9,11 +9,12 @@ import json
 import logging
 import os
 import socket
+import stat
 import sys
 import threading
 import time
 from pathlib import Path
-from typing import Protocol
+from typing import IO, Protocol
 
 import uvicorn
 
@@ -128,6 +129,15 @@ def main(argv: list[str] | None = None) -> None:
         daemon=True,
     )
     announcer.start()
+
+    if stdin_is_a_pipe():
+        threading.Thread(
+            target=exit_when_stdin_closes,
+            args=(server,),
+            name="myai-core-parent-watch",
+            daemon=True,
+        ).start()
+
     try:
         server.run()
     finally:
@@ -137,6 +147,50 @@ def main(argv: list[str] | None = None) -> None:
 class _Startable(Protocol):
     started: bool
     should_exit: bool
+
+
+def stdin_is_a_pipe(stream: IO[str] | None = None) -> bool:
+    """Whether stdin is a pipe from a parent that will close it when it goes.
+
+    Deliberately narrow. The watchdog below stops the service the moment stdin reaches
+    end-of-file, which is right when the parent is the desktop shell and wrong almost
+    everywhere else: redirected from `/dev/null` — a character device — EOF arrives
+    instantly and the service would exit before it finished starting; from a terminal,
+    a stray Ctrl-D would stop it. A FIFO is the one case that actually means "somebody is
+    holding the other end of this, and when they let go I should stop".
+    """
+    stream = sys.stdin if stream is None else stream
+    try:
+        return stat.S_ISFIFO(os.fstat(stream.fileno()).st_mode)
+    except (OSError, ValueError, AttributeError):
+        # No stdin at all (a GUI launch on Windows, a closed descriptor). Nothing to watch.
+        return False
+
+
+def exit_when_stdin_closes(server: _Startable, stream: IO[str] | None = None) -> None:
+    """Stop the server once the parent closes our stdin.
+
+    This is how the service avoids outliving the app that started it. PyInstaller's
+    `--onefile` build is really two processes — a bootloader and the Python child it
+    unpacks — and the shell only has a handle on the first, so killing it leaves the child
+    running: still holding the port, the SQLite file and its unpacked temp directory, and
+    still answering requests. The next launch then fails to bind, for reasons that look
+    nothing like the cause.
+
+    Reading stdin sidesteps the process tree entirely. The pipe reaches end-of-file when
+    the shell lets go of its end, whichever half of the pair is still alive to notice.
+    """
+    stream = sys.stdin if stream is None else stream
+    try:
+        stream.read()
+    except Exception as error:
+        # A broken pipe is this watchdog's signal, not a fault: the parent going away
+        # mid-read is exactly the case we are waiting for. Anything else that can break a
+        # read on an inherited descriptor means the same thing - we can no longer tell
+        # whether the parent is alive, so the safe reading is that it is not.
+        log.debug("Reading stdin failed (%s). Treating it as the parent going away.", error)
+    log.info("stdin closed: the process that started this service has gone. Stopping.")
+    server.should_exit = True
 
 
 def announce_when_started(

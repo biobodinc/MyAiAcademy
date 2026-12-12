@@ -8,8 +8,9 @@
  * what will not work on this machine, and a phrase you have to type — the same shape the
  * Privacy Center uses for erasing, because it has the same finality.
  */
+import { ApiError } from "@myai/api-client";
 import type { CapabilityRead, ImportPreviewRead, PackageWritten } from "@myai/api-client";
-import { Archive, FileDown, FileUp, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Archive, FileDown, FileUp, FolderOpen, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 
 import { Alert, Button, Card, PageHeader, Row, StatusPill } from "../../components/ui";
@@ -19,6 +20,7 @@ import {
   useRestorePackage,
   useWritePackage,
 } from "../../lib/api";
+import { pickDirectory } from "../../lib/tauri";
 
 const CONFIRMATION = "REPLACE MY AI";
 
@@ -43,6 +45,26 @@ function WriteCard() {
   const [password, setPassword] = useState("");
   const [written, setWritten] = useState<PackageWritten | null>(null);
 
+  /**
+   * A path that is already taken is a question, not an error.
+   *
+   * The service refuses to overwrite with a 409, because the file most likely to be sitting
+   * at a backup path is an earlier backup of the same AI. So the refusal turns into a second
+   * button rather than a message: nothing is replaced unless this is pressed.
+   */
+  const occupied = write.error instanceof ApiError && write.error.status === 409;
+
+  function run(overwrite: boolean) {
+    write.mutate(
+      { destination, password, overwrite },
+      {
+        onSuccess: (result) => {
+          setWritten(result);
+        },
+      },
+    );
+  }
+
   return (
     <Card
       title={
@@ -60,14 +82,29 @@ function WriteCard() {
       <div className="mt-4 space-y-3">
         <label className="block text-sm">
           <span className="text-fg-muted">Where to write it</span>
-          <input
-            value={destination}
-            onChange={(e) => {
-              setDestination(e.target.value);
-            }}
-            placeholder="Leave blank to use this installation's folder"
-            className="mt-1 w-full rounded-lg border border-border bg-transparent p-2 text-sm"
-          />
+          <div className="mt-1 flex gap-2">
+            <input
+              value={destination}
+              onChange={(e) => {
+                setDestination(e.target.value);
+              }}
+              placeholder="Leave blank to use this installation's folder"
+              className="min-w-0 flex-1 rounded-lg border border-border bg-transparent p-2 text-sm"
+            />
+            <Button
+              variant="secondary"
+              onClick={() => {
+                void pickDirectory("Where should the package go?").then((chosen) => {
+                  if (chosen) setDestination(chosen);
+                });
+              }}
+            >
+              <FolderOpen className="h-4 w-4" /> Choose folder
+            </Button>
+          </div>
+          <span className="mt-1 block text-xs text-fg-muted">
+            A folder gets a dated file inside it. A full path must be absolute and ends in .myai.
+          </span>
         </label>
         <label className="block text-sm">
           <span className="text-fg-muted">Password (optional, but see below)</span>
@@ -90,14 +127,7 @@ function WriteCard() {
         )}
         <Button
           onClick={() => {
-            write.mutate(
-              { destination, password },
-              {
-                onSuccess: (result) => {
-                  setWritten(result);
-                },
-              },
-            );
+            run(false);
           }}
           disabled={write.isPending}
         >
@@ -106,8 +136,19 @@ function WriteCard() {
       </div>
 
       {write.isError && (
-        <div className="mt-3">
-          <Alert tone="danger">{describeError(write.error)}</Alert>
+        <div className="mt-3 space-y-2">
+          <Alert tone={occupied ? "warning" : "danger"}>{describeError(write.error)}</Alert>
+          {occupied && (
+            <Button
+              variant="danger"
+              onClick={() => {
+                run(true);
+              }}
+              disabled={write.isPending}
+            >
+              <Archive className="h-4 w-4" /> Replace that file
+            </Button>
+          )}
         </div>
       )}
       {written && (

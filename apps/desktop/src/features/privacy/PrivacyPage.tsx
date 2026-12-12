@@ -19,16 +19,18 @@ export function PrivacyPage() {
       />
       <div className="space-y-5">
         <Card>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Private data" value={d.private_data_location} />
-            <Stat label="Cloud AI data uploads" value={d.cloud_ai_data_uploads} />
+            <Stat label="Sent to a cloud AI" value={d.cloud_ai_data_uploads} />
+            <Stat label="Network access" value={d.network_access ? "ON" : "OFF"} />
+            <Stat label="Synced devices" value={d.synced_devices} />
+            <Stat label="Paired devices" value={d.connected_devices} />
+            <Stat label="Paired apps" value={d.connected_apps} />
             <Stat label="Community sharing" value={d.community_sharing ? "ON" : "OFF"} />
             <Stat label="Cloud backup" value={d.cloud_backup ? "ON" : "OFF"} />
-            <Stat label="Connected devices" value={d.connected_devices} />
-            <Stat label="Connected apps" value={d.connected_apps} />
           </div>
         </Card>
-        <Card title="What this build does on the network">
+        <Card title="What is true of this installation right now">
           <ul className="list-disc space-y-1 pl-5 text-sm">
             {d.notes.map((n) => (
               <li key={n}>{n}</li>

@@ -10,11 +10,18 @@ export function ProfileForm({
   onSubmit,
   submitLabel,
   busy,
+  showInterests = true,
 }: {
   initial: ProfileFormValues;
   onSubmit: (values: ProfileFormValues) => void;
   submitLabel: string;
   busy?: boolean;
+  /**
+   * Off in first run, where the step after this one asks the same question on its own.
+   * Being asked to pick interests, pressing Continue, and landing on a page headed "What
+   * should <name> be good at?" reads as the first answer not having been recorded.
+   */
+  showInterests?: boolean;
 }) {
   const [values, setValues] = useState(initial);
   const set = <K extends keyof ProfileFormValues>(key: K, value: ProfileFormValues[K]) => {
@@ -86,32 +93,34 @@ export function ProfileForm({
           placeholder="Friendly and direct"
         />
       </Field>
-      <fieldset>
-        <legend className="text-sm font-medium">Interests</legend>
-        <p className="text-xs text-fg-muted">Suggests which skills to learn first.</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {INTEREST_OPTIONS.map((i) => {
-            const on = values.interests.includes(i);
-            return (
-              <button
-                key={i}
-                type="button"
-                aria-pressed={on}
-                onClick={() => {
-                  toggleInterest(i);
-                }}
-                className={
-                  on
-                    ? "rounded-full bg-accent px-3 py-1 text-sm font-medium text-accent-fg"
-                    : "rounded-full bg-bg-muted px-3 py-1 text-sm font-medium text-fg-muted hover:text-fg"
-                }
-              >
-                {i}
-              </button>
-            );
-          })}
-        </div>
-      </fieldset>
+      {showInterests && (
+        <fieldset>
+          <legend className="text-sm font-medium">Interests</legend>
+          <p className="text-xs text-fg-muted">Suggests which skills to learn first.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {INTEREST_OPTIONS.map((i) => {
+              const on = values.interests.includes(i);
+              return (
+                <button
+                  key={i}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    toggleInterest(i);
+                  }}
+                  className={
+                    on
+                      ? "rounded-full bg-accent px-3 py-1 text-sm font-medium text-accent-fg"
+                      : "rounded-full bg-bg-muted px-3 py-1 text-sm font-medium text-fg-muted hover:text-fg"
+                  }
+                >
+                  {i}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      )}
       <Button type="submit" disabled={busy || values.name.trim().length === 0}>
         {busy ? "Saving…" : submitLabel}
       </Button>

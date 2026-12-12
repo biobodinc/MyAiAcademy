@@ -174,11 +174,23 @@ function SkillCard({
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold">{skill.name}</h3>
             {skill.locked && <Lock className="h-3.5 w-3.5 text-fg-muted" aria-label="Locked" />}
-            {!skill.learnable && <PhaseTag phase={skill.planned_phase} />}
+            {!skill.learnable && !skill.needs && <PhaseTag phase={skill.planned_phase} />}
             {skill.learned && <StatusPill tone="success">Learned</StatusPill>}
             {skill.trained_at && <StatusPill tone="info">Trained</StatusPill>}
           </div>
           <p className="text-sm text-fg-muted">{skill.description}</p>
+          {/*
+            A phase number answers a question nobody asked. These skills used to show a
+            "PHASE 10" badge, while the sentence saying what the computer would actually
+            need — a model of several gigabytes, a graphics card, and no, the prompt does
+            not get sent to somebody else's server instead — sat unused in the service.
+          */}
+          {skill.needs && (
+            <p className="mt-2 rounded border border-border bg-bg-muted p-2 text-xs text-fg-muted">
+              <span className="font-medium text-fg">Not possible on this build. </span>
+              {skill.needs}
+            </p>
+          )}
           <div className="mt-3 flex items-center gap-3">
             <LevelBadge level={skill.level} size="sm" />
             <div className="flex-1">
@@ -208,7 +220,8 @@ function SkillCard({
           {skill.locked_reason && (
             <p className="mt-2 text-xs text-warning">{skill.locked_reason}</p>
           )}
-          {!skill.learnable && (
+          {/* The note above already says this, in more useful words, where there is one. */}
+          {!skill.learnable && !skill.needs && (
             <p className="mt-2 text-xs text-fg-muted">
               No measurable benchmark exists for this skill yet, so it cannot be learned in this
               build.

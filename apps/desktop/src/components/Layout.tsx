@@ -22,7 +22,8 @@ import {
   UserRound,
 } from "lucide-react";
 
-import { useProfile, useStatus } from "../lib/api";
+import { useProfile, useServiceState, useStatus } from "../lib/api";
+import { servicePillFor } from "./servicePill";
 import { titleCase } from "@myai/api-client";
 import { cx } from "../lib/cx";
 import { StatusPill } from "./ui";
@@ -51,18 +52,32 @@ export function Layout() {
   const status = useStatus();
   const profile = useProfile();
   const internet = status.data?.internet;
+  const servicePill = servicePillFor(useServiceState().data);
 
   return (
     <div className="flex h-full">
       <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-bg-elevated">
-        <div className="flex items-center gap-2 px-5 py-5">
-          <Brain className="h-6 w-6 text-accent" aria-hidden />
-          <div>
+        {/*
+          `min-w-0` on the text column and `truncate` on the name: an AI may be called
+          something 64 characters long with no spaces in it, and without both of these that
+          name widens the sidebar, pushes the main pane off the right and puts a horizontal
+          scrollbar on the whole window. `title` keeps the full name reachable.
+        */}
+        <div className="flex shrink-0 items-center gap-2 px-5 py-5">
+          <Brain className="h-6 w-6 shrink-0 text-accent" aria-hidden />
+          <div className="min-w-0">
             <div className="text-sm font-bold tracking-tight">MyAI Academy</div>
-            <div className="text-xs text-fg-muted">{profile.data?.name ?? "Your AI"}</div>
+            <div className="truncate text-xs text-fg-muted" title={profile.data?.name ?? undefined}>
+              {profile.data?.name ?? "Your AI"}
+            </div>
           </div>
         </div>
-        <nav className="flex-1 space-y-0.5 px-3" aria-label="Main">
+        {/*
+          The nav scrolls rather than grows. Seventeen entries do not fit beside the status
+          pills at the 900×620 minimum window size, and `flex-1` alone pushed the pills — the
+          one place that says whether the service is up — off the bottom of the screen.
+        */}
+        <nav className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-3" aria-label="Main">
           {nav.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
@@ -82,8 +97,8 @@ export function Layout() {
             </NavLink>
           ))}
         </nav>
-        <div className="space-y-2 border-t border-border p-4 text-xs">
-          <StatusPill tone="success">MyAI running locally</StatusPill>
+        <div className="shrink-0 space-y-2 border-t border-border p-4 text-xs">
+          <StatusPill tone={servicePill.tone}>{servicePill.label}</StatusPill>
           {status.data?.job && (
             <NavLink to="/skills" className="block">
               <StatusPill tone={status.data.job.status === "paused" ? "warning" : "info"}>

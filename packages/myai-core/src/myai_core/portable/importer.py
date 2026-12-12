@@ -160,15 +160,24 @@ _ORDER: tuple[tuple[str, type[Any], str], ...] = (
     ("conversations/conversations.json", models.Conversation, "id"),
     ("conversations/messages.json", models.Message, "uid"),
     ("knowledge/documents.json", models.Document, "id"),
+    # After the documents they belong to, and before preferences. Writing these rows is
+    # what makes restored knowledge searchable again: `chunks_fts` is an external-content
+    # FTS5 table kept in step by triggers on `chunks`, so the index rebuilds itself as the
+    # rows go in and nothing here has to know the index exists.
+    ("knowledge/chunks.json", models.Chunk, ""),
     ("settings/preferences.json", models.Preference, "key"),
 )
 
 
 def _clear(session: Session) -> None:
-    """Empty the tables an import replaces, children first."""
+    """Empty the tables an import replaces, children first.
+
+    Chunks used to be deleted here by a line of their own, because they were the one table
+    an import wiped without ever writing back. Now that they are in `_ORDER` the reversed
+    walk covers them, and in the right place: before the documents they point at.
+    """
     for _entry, model, _key in reversed(_ORDER):
         session.execute(delete(model))
-    session.execute(delete(models.Chunk))
 
 
 def import_package(
@@ -199,6 +208,8 @@ def import_package(
         session.flush()
         written[entry] = len(rows)
 
+    stale_knowledge = _mark_unindexed_documents(session, package)
+
     # A restored database is a new device as far as sync is concerned. See the module
     # docstring: keeping the old counter would make every change it goes on to make invisible
     # to peers that had already read past it.
@@ -224,8 +235,40 @@ def import_package(
             "new device to the ones it syncs with. Pair it with your other devices again.",
             "Nothing about access came across: credentials belong to the machine that issued "
             "them, and are not in a package.",
+            *(
+                [
+                    f"{stale_knowledge} knowledge document(s) came from a package written "
+                    "before the text itself was included, so they cannot be searched until "
+                    "they are added again. They are listed as needing a re-index rather "
+                    "than as ready."
+                ]
+                if stale_knowledge
+                else []
+            ),
         ],
     )
+
+
+def _mark_unindexed_documents(session: Session, package: OpenPackage) -> int:
+    """Tell the truth about documents restored without their text.
+
+    A package written before format version 2 carries documents and no chunks, so after an
+    import those documents exist, claim a `chunk_count`, and match nothing. Leaving them
+    marked `ready` would be the original bug wearing a different hat: a knowledge list that
+    looks complete and searches empty. Marking them instead gives the UI something true to
+    show and the person something to act on.
+
+    Returns how many were marked, so the caller can say so.
+    """
+    if isinstance(package.section("knowledge/chunks.json"), list):
+        return 0
+
+    stale = session.scalars(select(models.Document).where(models.Document.status == "ready")).all()
+    for document in stale:
+        document.status = "needs_reindex"
+        document.chunk_count = 0
+    session.flush()
+    return len(stale)
 
 
 def _coerce(model: type[Any], row: dict[str, Any]) -> dict[str, Any]:

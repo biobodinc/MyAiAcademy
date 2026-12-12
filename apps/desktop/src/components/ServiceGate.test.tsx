@@ -14,8 +14,17 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { keys } from "../lib/api";
+import { getServiceState } from "../lib/tauri";
 import { ServiceGate } from "./ServiceGate";
 
+vi.mock("../lib/tauri", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/tauri")>()),
+  getServiceState: vi.fn(() =>
+    Promise.resolve({ kind: "running" as const, base_url: "", pid: null }),
+  ),
+}));
+
+const serviceState = vi.mocked(getServiceState);
 const fetchMock = vi.fn();
 
 beforeEach(() => {
@@ -27,6 +36,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
+  serviceState.mockReset();
+  serviceState.mockResolvedValue({ kind: "running", base_url: "", pid: null });
 });
 
 const STATUS = {
@@ -91,5 +102,33 @@ describe("ServiceGate", () => {
     renderGate(false);
 
     await waitFor(() => expect(screen.getByText("the dashboard")).toBeInTheDocument());
+  });
+
+  /**
+   * The regression this guards: `refetchInterval` returned `false` once the state read
+   * `running`, so the first successful poll was the last one ever made. A service that died
+   * later was never noticed — the gate stayed out of the way, the sidebar kept saying the
+   * service was up, and every action failed with no route back.
+   */
+  it("notices a service that dies after it has already come up", async () => {
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify(STATUS), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    renderGate(false);
+    await waitFor(() => expect(screen.getByText("the dashboard")).toBeInTheDocument());
+
+    serviceState.mockResolvedValue({
+      kind: "failed",
+      error: "the service exited (code Some(0))",
+    });
+
+    await waitFor(
+      () => expect(screen.getByText("The local AI service could not start")).toBeInTheDocument(),
+      { timeout: 10_000 },
+    );
+    expect(screen.queryByText("the dashboard")).not.toBeInTheDocument();
   });
 });

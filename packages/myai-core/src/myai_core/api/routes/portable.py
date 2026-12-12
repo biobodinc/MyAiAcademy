@@ -54,10 +54,21 @@ def _require_owner(caller: Caller) -> None:
 
 
 class PackageRequest(ApiModel):
-    destination: str = Field(default="", description="Where to write it. Blank uses the cache.")
+    destination: str = Field(
+        default="",
+        description=(
+            "Absolute path to write to. A folder means 'put a timestamped file in here'. "
+            "Blank uses the cache."
+        ),
+    )
     password: str = Field(
         default="",
         description="Locks the package. Without one, anyone who finds the file can read it.",
+    )
+    overwrite: bool = Field(
+        default=False,
+        description="Replace the file if one is already there. Off by default: the thing "
+        "most likely to be at a backup path is an earlier backup.",
     )
 
 
@@ -144,18 +155,33 @@ def write(
     """Write a `.myai` package of this AI."""
     _require_owner(caller)
     default_name = f"myai-{datetime.now(tz=UTC):%Y%m%d-%H%M%S}"
-    destination = (
-        Path(body.destination).expanduser()
-        if body.destination
-        else state.paths.export_dir / default_name
-    )
+    if body.destination:
+        destination = Path(body.destination).expanduser()
+        # `Path` normalises a trailing separator away, so read the intent off the raw string
+        # first: "D:/Backups/" means a folder even when that folder is not there yet.
+        if body.destination.endswith(("/", "\\")):
+            destination = destination / default_name
+        if not destination.is_absolute():
+            # Relative to what? The service's working directory is wherever it was launched
+            # from, which is not a place anyone chose or could find again.
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "Give a full path, starting from the drive or /. A path like "
+                f"{body.destination!r} would be written somewhere you did not pick.",
+            )
+    else:
+        destination = state.paths.export_dir / default_name
+
     try:
         result = write_package(
             session,
             destination=destination,
             password=body.password or None,
             device_id=caller.device_id,
+            overwrite=body.overwrite,
         )
+    except FileExistsError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     except OSError as exc:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, f"Could not write there: {exc.strerror or exc}"

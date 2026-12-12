@@ -4,7 +4,7 @@ import { formatBytes, titleCase, type CleanupCandidate } from "@myai/api-client"
 import { Lock, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import { Alert, Button, Card, PageHeader, ProgressBar, Spinner } from "../../components/ui";
+import { Alert, Button, Card, PageHeader, Spinner } from "../../components/ui";
 import {
   describeError,
   useCleanupPlan,
@@ -12,7 +12,9 @@ import {
   useSetCategoryOverride,
   useStorage,
 } from "../../lib/api";
+import { cx } from "../../lib/cx";
 import { pickDirectory } from "../../lib/tauri";
+import { driveShares } from "./shares";
 import { StoragePicker } from "./StoragePicker";
 
 export function StoragePage() {
@@ -73,23 +75,17 @@ export function StoragePage() {
       />
       <div className="space-y-5">
         <Card title="Usage">
-          <div className="mb-2 flex items-baseline justify-between text-sm">
-            <span>
-              MyAI uses <strong>{formatBytes(data.total_bytes_used)}</strong>
-            </span>
-            {data.volume_total_bytes != null && (
-              <span className="text-fg-muted">
-                Drive: {formatBytes(volumeUsed, 0)} / {formatBytes(data.volume_total_bytes, 0)}
-              </span>
-            )}
-          </div>
-          {data.volume_total_bytes != null && (
-            <ProgressBar
-              value={volumeUsed}
-              max={data.volume_total_bytes}
-              label="Drive usage"
-              tone={volumeUsed / data.volume_total_bytes > 0.9 ? "danger" : "accent"}
+          {data.volume_total_bytes != null ? (
+            <DriveBar
+              myai={data.total_bytes_used}
+              used={volumeUsed}
+              total={data.volume_total_bytes}
             />
+          ) : (
+            <p className="text-sm">
+              MyAI uses <strong>{formatBytes(data.total_bytes_used)}</strong>. The size of the drive
+              it is on could not be read.
+            </p>
           )}
         </Card>
         <Card title="Categories">
@@ -288,5 +284,76 @@ function CleanupCard() {
         </>
       )}
     </Card>
+  );
+}
+
+/**
+ * One bar for the whole drive, with MyAI's share drawn inside it.
+ *
+ * The page used to put "MyAI uses 0 B" directly above a bar that was four fifths full,
+ * because the bar was the drive and nothing on it said so loudly enough. A fresh install
+ * on a nearly full disk therefore read as MyAI having eaten the disk. Now the two
+ * quantities are in the same picture: the accent segment is MyAI, the muted segment is
+ * everything else on the drive, and the gap is what is free.
+ */
+function DriveBar({ myai, used, total }: { myai: number; used: number; total: number }) {
+  const { others, free, percent, tight } = driveShares(myai, used, total);
+
+  return (
+    <>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
+        <span>
+          MyAI uses <strong>{formatBytes(myai)}</strong>
+        </span>
+        <span className="text-fg-muted">
+          {formatBytes(free, 0)} free of {formatBytes(total, 0)}
+        </span>
+      </div>
+      <div
+        role="progressbar"
+        aria-valuenow={Math.round(percent.myai + percent.others)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`Drive: ${formatBytes(used, 0)} of ${formatBytes(total, 0)} used, of which MyAI is ${formatBytes(myai)}`}
+        className="flex h-2.5 w-full overflow-hidden rounded-full bg-bg-muted"
+      >
+        <div
+          className="h-full bg-accent transition-[width] duration-500"
+          style={{ width: `${percent.myai}%` }}
+        />
+        <div
+          className={cx(
+            "h-full transition-[width] duration-500",
+            tight ? "bg-danger" : "bg-border",
+          )}
+          style={{ width: `${percent.others}%` }}
+        />
+      </div>
+      <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs text-fg-muted">
+        <div className="flex items-center gap-2">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-accent" aria-hidden />
+          <dt>MyAI</dt>
+          <dd className="tabular-nums">{formatBytes(myai)}</dd>
+        </div>
+        <div className="flex items-center gap-2">
+          <span
+            className={cx("h-2 w-2 shrink-0 rounded-full", tight ? "bg-danger" : "bg-border")}
+            aria-hidden
+          />
+          <dt>Everything else on this drive</dt>
+          <dd className="tabular-nums">{formatBytes(others, 0)}</dd>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-bg-muted" aria-hidden />
+          <dt>Free</dt>
+          <dd className="tabular-nums">{formatBytes(free, 0)}</dd>
+        </div>
+      </dl>
+      {tight && (
+        <p className="mt-2 text-xs text-danger">
+          This drive is nearly full. Models are large; downloading one may fail.
+        </p>
+      )}
+    </>
   );
 }

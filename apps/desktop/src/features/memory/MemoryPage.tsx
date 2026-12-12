@@ -28,6 +28,16 @@ const CATEGORIES: MemoryCategory[] = ["fact", "preference", "instruction", "othe
 export function MemoryPage() {
   const [query, setQuery] = useState("");
   const memories = useMemories(query);
+  /*
+    "Clear all" is about everything, so it has to ask about everything. It used to read
+    `memories.data`, which is the *search results*: with a search that matched nothing the
+    button went dead although memories existed, and with a search that matched one of five
+    it stayed live and deleted all five while the page showed one. The unfiltered query
+    shares React Query's cache with the list whenever the box is empty, so this is a second
+    request only while a search is actually running.
+  */
+  const everything = useMemories("");
+  const total = everything.data?.length ?? 0;
   const add = useAddMemory();
   const update = useUpdateMemory();
   const remove = useDeleteMemory();
@@ -44,12 +54,17 @@ export function MemoryPage() {
           <Button
             variant="danger"
             size="sm"
-            disabled={!memories.data?.length}
+            disabled={total === 0 || clear.isPending}
+            title={total === 0 ? "There is nothing to clear." : undefined}
             onClick={() => {
-              if (window.confirm("Delete every memory? This cannot be undone.")) clear.mutate();
+              const scope =
+                query.trim() && (memories.data?.length ?? 0) < total
+                  ? `Delete all ${total} memories? That is more than the ${memories.data?.length ?? 0} shown by your search, and it cannot be undone.`
+                  : `Delete all ${total} memories? This cannot be undone.`;
+              if (window.confirm(scope)) clear.mutate();
             }}
           >
-            Clear all
+            Clear all{total > 0 ? ` (${total})` : ""}
           </Button>
         }
       />

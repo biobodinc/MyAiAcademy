@@ -255,12 +255,14 @@ TOPICS: tuple[GuideTopic, ...] = (
             "sync",
         ),
         answer=(
-            "There is no account in this build: no account server, nothing to sign in to, and "
-            "no code path that would send anything to one. An account is planned as the way to "
-            "download installers and to pair phones and other computers; it will never receive "
-            "your private data. What exists today is local: each program you pair gets its own "
-            "credential you can revoke on its own, and the service only listens on 127.0.0.1, "
-            "so nothing on your network can reach it."
+            "Not to use this app. An account exists on the website, for downloading "
+            "installers and, later, for pairing phones and other computers — but this app "
+            "does not sign in to it and has no code that sends it anything. Your chats, "
+            "memories and knowledge are not part of it and never will be. What exists here "
+            "is local: each program you pair gets its own credential you can revoke on its "
+            "own, and the service accepts connections from this computer only until you "
+            "switch network access on yourself under Security. The Privacy Center shows "
+            "which of those is true right now rather than describing the build in general."
         ),
         related=("privacy", "offline", "erase"),
     ),

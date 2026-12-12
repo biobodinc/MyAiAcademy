@@ -104,7 +104,13 @@ def list_projects(
 def create_project(
     body: ProjectCreate, session: SessionDep, profile: ProfileDep, audit: AuditDep
 ) -> ProjectRead:
-    project = _svc(session, profile).create(body.name, body.description)
+    try:
+        project = _svc(session, profile).create(body.name, body.description)
+    except ValueError as exc:
+        # `min_length=1` lets "   " through, and the service rejects it after stripping.
+        # Untranslated, that reached the client as a 500: a name the user typed is a bad
+        # request, not a fault in the server. `update` already did this.
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     audit.record(
         AuditCategory.PROFILE,
         "project_created",

@@ -192,11 +192,32 @@ export function ChatPage() {
           )}
           {!selected && !live && (
             <div className="rounded-card border border-dashed border-border p-6 text-sm text-fg-muted">
-              <p>
-                Start a conversation. Your AI answers with the active local model, using what you
-                have added to Memory and Knowledge. Slash commands like{" "}
-                <code className="font-mono">/memory</code> work here too.
-              </p>
+              {/*
+                What is offered depends on whether anything can answer. The box below is
+                disabled until a model is installed, and this used to invite you to type a
+                slash command into it regardless. The Console takes the same commands and
+                needs no model, so that is where to send someone who has not got one yet.
+              */}
+              {aiReady ? (
+                <p>
+                  Start a conversation. Your AI answers with the active local model, using what you
+                  have added to Memory and Knowledge. Slash commands like{" "}
+                  <code className="font-mono">/memory</code> work here too.
+                </p>
+              ) : (
+                <p>
+                  There is no model installed yet, so the box below is disabled until there is one.{" "}
+                  <Link to="/models" className="underline">
+                    Open Models
+                  </Link>{" "}
+                  to add one. Commands such as <code className="font-mono">/status</code> and{" "}
+                  <code className="font-mono">/hardware</code> need no model and work now in the{" "}
+                  <Link to="/console" className="underline">
+                    Console
+                  </Link>
+                  .
+                </p>
+              )}
               <p className="mt-2 flex items-center gap-2">
                 <PhaseTag phase={2} /> Retrieval is lexical (keyword) search; semantic search is
                 planned.

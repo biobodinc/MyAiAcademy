@@ -67,6 +67,7 @@ struct Inner {
     state: Option<ServiceState>,
     child: Option<CommandChild>,
     token_file: Option<PathBuf>,
+    generation: u64,
 }
 
 pub struct ServiceManager {
@@ -111,18 +112,27 @@ impl ServiceManager {
         }
     }
 
-    /// Spawn the service and watch its output until the ready line arrives.
+    /// Spawn the service and watch its output for as long as it lives.
+    ///
+    /// Every spawn gets a generation number, and the watcher below only writes state while
+    /// its own generation is still the current one. Without that, `restart` is a race it can
+    /// lose: `stop` kills the old child, `start` sets `Starting`, and then the *previous*
+    /// child's `Terminated` event arrives and overwrites the new attempt with the old one's
+    /// failure. The symptom would be a "Try again" button that reports a fresh failure
+    /// having just started a perfectly good service.
     pub fn start(self: &Arc<Self>, app: &AppHandle) {
-        {
+        let generation = {
             let mut inner = self.inner.lock().expect("service mutex poisoned");
+            inner.generation = inner.generation.wrapping_add(1);
             inner.state = Some(ServiceState::Starting);
-        }
+            inner.generation
+        };
         let spawned = spawn_service(app);
         let (mut rx, child) = match spawned {
             Ok(pair) => pair,
             Err(err) => {
                 log::error!("{err}");
-                self.fail(err.to_string());
+                self.fail(generation, err.to_string());
                 return;
             }
         };
@@ -139,22 +149,34 @@ impl ServiceManager {
             loop {
                 let remaining = READY_TIMEOUT.saturating_sub(started.elapsed());
                 if remaining.is_zero() && !manager.is_running() {
-                    manager.fail(format!(
-                        "timed out after {}s waiting for the service to report ready.\n{}",
-                        READY_TIMEOUT.as_secs(),
-                        stderr_tail.join("\n")
-                    ));
+                    manager.fail(
+                        generation,
+                        format!(
+                            "timed out after {}s waiting for the service to report ready.\n{}",
+                            READY_TIMEOUT.as_secs(),
+                            stderr_tail.join("\n")
+                        ),
+                    );
                     break;
                 }
-                let event =
-                    tokio::time::timeout(remaining.max(Duration::from_millis(50)), rx.recv()).await;
+                // Once the service is up there is no deadline left to enforce, so block
+                // until it says something or dies. The deadline arm below kept a 50ms
+                // timeout here for the lifetime of the app, which is a wakeup twenty times
+                // a second forever to re-check a deadline that had already passed.
+                let event = if manager.is_running() {
+                    Ok(rx.recv().await)
+                } else {
+                    tokio::time::timeout(remaining.max(Duration::from_millis(50)), rx.recv()).await
+                };
                 match event {
                     Ok(Some(CommandEvent::Stdout(bytes))) => {
                         let line = String::from_utf8_lossy(&bytes);
                         if let Some(json) = line.trim().strip_prefix(READY_PREFIX) {
                             match serde_json::from_str::<ReadyPayload>(json) {
-                                Ok(ready) => manager.ready(ready, pid),
-                                Err(e) => manager.fail(format!("malformed ready line: {e}")),
+                                Ok(ready) => manager.ready(generation, ready, pid),
+                                Err(e) => {
+                                    manager.fail(generation, format!("malformed ready line: {e}"))
+                                }
                             }
                         } else {
                             log::debug!("myai-core: {}", line.trim_end());
@@ -169,17 +191,26 @@ impl ServiceManager {
                         }
                     }
                     Ok(Some(CommandEvent::Error(err))) => {
-                        manager.fail(format!("process error: {err}"));
+                        manager.fail(generation, format!("process error: {err}"));
                         break;
                     }
                     Ok(Some(CommandEvent::Terminated(status))) => {
-                        if !manager.is_running() || status.code != Some(0) {
-                            manager.fail(format!(
+                        // Any exit reaching a *current* watcher is a failure, including a
+                        // clean code 0. This service is not supposed to return; if it has,
+                        // the app is now talking to a port that nothing is listening on.
+                        // The previous condition let `Some(0)` through silently, so a
+                        // service that shut itself down tidily left the UI reporting
+                        // "running" for the rest of the session. A deliberate stop or
+                        // restart does not arrive here, because `stop` retires the
+                        // generation first.
+                        manager.fail(
+                            generation,
+                            format!(
                                 "the service exited (code {:?}).\n{}",
                                 status.code,
                                 stderr_tail.join("\n")
-                            ));
-                        }
+                            ),
+                        );
                         break;
                     }
                     Ok(Some(_)) => {}
@@ -198,13 +229,17 @@ impl ServiceManager {
         Ok(())
     }
 
+    /// Kill the service on purpose.
+    ///
+    /// Retiring the generation is the point: the child is about to emit `Terminated`, and
+    /// without this the watcher would faithfully report the shutdown we just asked for as a
+    /// failure — over the top of whatever `restart` had started in the meantime.
     pub fn stop(&self) {
-        let child = self
-            .inner
-            .lock()
-            .expect("service mutex poisoned")
-            .child
-            .take();
+        let child = {
+            let mut inner = self.inner.lock().expect("service mutex poisoned");
+            inner.generation = inner.generation.wrapping_add(1);
+            inner.child.take()
+        };
         if let Some(child) = child {
             if let Err(e) = child.kill() {
                 log::warn!("failed to stop myai-core: {e}");
@@ -219,9 +254,13 @@ impl ServiceManager {
         )
     }
 
-    fn ready(&self, payload: ReadyPayload, pid: u32) {
-        log::info!("myai-core ready at {}", payload.base_url);
+    fn ready(&self, generation: u64, payload: ReadyPayload, pid: u32) {
         let mut inner = self.inner.lock().expect("service mutex poisoned");
+        if inner.generation != generation {
+            log::debug!("ignoring ready line from a retired service attempt");
+            return;
+        }
+        log::info!("myai-core ready at {}", payload.base_url);
         inner.token_file = Some(payload.token_file);
         inner.state = Some(ServiceState::Running {
             base_url: payload.base_url,
@@ -229,28 +268,40 @@ impl ServiceManager {
         });
     }
 
-    fn fail(&self, error: String) {
-        log::error!("myai-core failed: {error}");
+    fn fail(&self, generation: u64, error: String) {
         let mut inner = self.inner.lock().expect("service mutex poisoned");
+        if inner.generation != generation {
+            // A child we already replaced or deliberately killed. Reporting its death would
+            // overwrite the state of the one running now.
+            log::debug!("ignoring failure from a retired service attempt: {error}");
+            return;
+        }
+        log::error!("myai-core failed: {error}");
         inner.state = Some(ServiceState::Failed { error });
     }
 }
 
 type Spawned = (tauri::async_runtime::Receiver<CommandEvent>, CommandChild);
 
+/// Start the bundled service, or in a debug build the repository's own copy.
+///
+/// The fallback hangs off the *spawn* failing, not off resolving the sidecar's path. It used
+/// to hang off the latter, and `sidecar()` only builds a path — it never looks at the disk,
+/// so with no binary bundled it returned `Ok` and the fallback was unreachable. Every
+/// `pnpm tauri dev` without a prior `build-sidecar` therefore died with a bare "No such file
+/// or directory" where it was supposed to run the service out of the monorepo.
 fn spawn_service(app: &AppHandle) -> Result<Spawned, ServiceError> {
-    match app.shell().sidecar(SIDECAR_NAME) {
-        Ok(cmd) => cmd.spawn().map_err(|e| ServiceError::Spawn(e.to_string())),
-        Err(sidecar_err) => {
-            if cfg!(debug_assertions) {
-                log::warn!(
-                    "no bundled sidecar ({sidecar_err}); falling back to `uv run myai-core`"
-                );
-                spawn_dev_service(app)
-            } else {
-                Err(ServiceError::Spawn(sidecar_err.to_string()))
-            }
+    let bundled = match app.shell().sidecar(SIDECAR_NAME) {
+        Ok(cmd) => cmd.spawn().map_err(|e| e.to_string()),
+        Err(resolve_err) => Err(resolve_err.to_string()),
+    };
+    match bundled {
+        Ok(spawned) => Ok(spawned),
+        Err(why) if cfg!(debug_assertions) => {
+            log::warn!("bundled sidecar unavailable ({why}); falling back to `uv run myai-core`");
+            spawn_dev_service(app)
         }
+        Err(why) => Err(ServiceError::Spawn(why)),
     }
 }
 

@@ -105,21 +105,32 @@ class CreativeStatus:
     needs: str
 
 
+_PLURAL: dict[Medium, str] = {
+    Medium.IMAGE: "pictures",
+    Medium.VIDEO: "video",
+    Medium.MUSIC: "music",
+}
+"""How to name the medium mid-sentence. "cannot make image" was what came out otherwise."""
+
+
+_NO_CLOUD = " What you ask for is never sent to an online service instead."
+"""Repeated on each one on purpose. It is the half people do not assume."""
+
 _WHAT_IT_WOULD_TAKE: dict[Medium, tuple[str, str]] = {
     Medium.IMAGE: (
         "images",
-        "A locally run image model — several gigabytes, and in practice a graphics card with "
-        "enough memory to hold it. Nothing is sent anywhere to make a picture.",
+        "A locally run image model — several gigabytes, and in practice a graphics card "
+        "with enough memory to hold it." + _NO_CLOUD,
     ),
     Medium.VIDEO: (
         "video",
         "A locally run video model, which needs considerably more memory and time than an "
-        "image model, and a machine that can keep it fed.",
+        "image model, and a machine that can keep it fed." + _NO_CLOUD,
     ),
     Medium.MUSIC: (
         "music",
-        "A locally run audio model. Smaller than video, still far larger than the text models "
-        "this build ships with.",
+        "A locally run audio model — smaller than video, still far larger than the text "
+        "models this build ships with." + _NO_CLOUD,
     ),
 }
 
@@ -134,8 +145,8 @@ def status(medium: Medium) -> CreativeStatus:
             available=False,
             detail=(
                 f"No {medium.value} provider is installed, so your AI cannot make "
-                f"{medium.value} and this build does not pretend otherwise. It will not be "
-                "sent to an online service instead."
+                f"{_PLURAL[medium]} and this build does not pretend otherwise. What you "
+                "ask for is never sent to an online service instead."
             ),
             needs=needs,
         )
@@ -151,3 +162,16 @@ def status(medium: Medium) -> CreativeStatus:
 
 def all_statuses() -> list[CreativeStatus]:
     return [status(medium) for medium in Medium]
+
+
+def why_not_for_skill(skill_id: str) -> str | None:
+    """Why this skill cannot exist here, for a skill that needs a provider. ``None`` if it does not.
+
+    One function because two surfaces were about to grow their own. The skill tree needs it
+    to replace a "PHASE 10" badge, and the learn preview needs it to explain a refusal; both
+    want the same two sentences, and two copies of them would drift.
+    """
+    for state in all_statuses():
+        if state.skill_id == skill_id and not state.available:
+            return f"{state.detail} {state.needs}"
+    return None

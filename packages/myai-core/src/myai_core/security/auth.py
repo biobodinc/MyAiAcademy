@@ -4,7 +4,11 @@
 
 Layers (defence in depth, spec §47/§73):
 
-1. **Loopback bind** – the socket only listens on 127.0.0.1 (``config.CoreSettings``).
+1. **Loopback bind** – this socket only listens on 127.0.0.1, and ``config.CoreSettings``
+   refuses any other value for ``host``. Reaching the service from elsewhere on the
+   network takes a second, separate listener the owner switches on (:mod:`myai_core.network`),
+   which is HTTPS-only and refuses the installation token; every layer below applies to it
+   too.
 2. **Host header check** – rejects DNS-rebinding style requests where a browser was
    tricked into sending a request to ``127.0.0.1`` with a foreign ``Host``.
 3. **Origin allow-list** – browsers always send ``Origin`` on cross-origin requests;

@@ -1123,7 +1123,7 @@ def sync_status(data_dir: DataDirOpt = None, as_json: JsonOpt = False) -> None:
             f"{data['unresolved_conflicts']} change(s) were replaced by another device. "
             "`myai sync conflicts` shows what was overwritten; nothing was thrown away.",
         ]
-    lines += ["", "Travels between your devices: " + ", ".join(k["name"] for k in data["syncs"])]
+    lines += ["", "Travels between your devices: " + ", ".join(k["label"] for k in data["syncs"])]
     lines.append(f"Never leaves this machine: {len(data['stays_local'])} kinds of record.")
     console.print(Panel("\n".join(lines), title="Sync"))
 
@@ -1135,8 +1135,8 @@ def sync_stays_local(data_dir: DataDirOpt = None, as_json: JsonOpt = False) -> N
     if as_json:
         return _emit_json(data)
     table = Table("Record", "Why it stays here")
-    for name, reason in sorted(data.items()):
-        table.add_row(name, reason)
+    for kind in data:
+        table.add_row(kind["label"], kind["reason"])
     console.print(table)
 
 

@@ -27,6 +27,7 @@ from myai_core.db import models
 from myai_core.db.base import make_engine, make_session_factory
 from myai_core.db.migrate import upgrade_to_head
 from myai_core.hardware.models import HardwareReport, MemoryInfo
+from myai_core.knowledge.service import KnowledgeService
 from myai_core.portable import (
     PackageError,
     Verdict,
@@ -39,7 +40,7 @@ from myai_core.portable import (
     preview_import,
     write_package,
 )
-from myai_core.portable.package import HEADER_NAME, MANIFEST_NAME
+from myai_core.portable.package import HEADER_NAME, MANIFEST_NAME, resolve_destination
 from myai_core.sync import install_change_tracking
 
 install_change_tracking()
@@ -558,3 +559,180 @@ def test_a_locked_package_is_refused_through_the_api_without_its_password(tmp_pa
             "/api/portable/preview", json={"path": written["path"], "password": PASSWORD}
         )
         assert opened.status_code == 200 and opened.json()["encrypted"] is True
+
+
+# --- knowledge survives the round trip --------------------------------------------------------
+#
+# The bug these cover: documents were exported and chunks were not, while the importer
+# deleted every chunk before writing. A restored backup therefore listed its documents,
+# reported a chunk_count for each, and matched nothing at all when searched — a silent
+# failure in the one feature a backup exists to protect.
+
+
+def _add_knowledge(session: Session) -> None:
+    session.add(
+        models.Document(
+            id="doc_1",
+            ai_id="myai_source",
+            title="Pasta notes",
+            media_type="text/plain",
+            size_bytes=64,
+            sha256="0" * 64,
+            chunk_count=2,
+            status="ready",
+            project_id="prj_1",
+        )
+    )
+    session.flush()
+    session.add_all(
+        [
+            models.Chunk(document_id="doc_1", ordinal=0, content="Boil the water first"),
+            models.Chunk(document_id="doc_1", ordinal=1, content="Salt it like the sea"),
+        ]
+    )
+    session.commit()
+
+
+def test_restored_knowledge_can_be_searched(source: Session, destination: Session, tmp_path: Path):
+    _add_knowledge(source)
+    assert KnowledgeService(source, "myai_source").search("water")
+
+    written = write_package(source, destination=tmp_path / "backup", device_id="dev")
+    with open_package(written.path) as package:
+        import_package(destination, package)
+
+    restored = destination.scalars(select(models.Chunk).order_by(models.Chunk.ordinal)).all()
+    assert [c.content for c in restored] == ["Boil the water first", "Salt it like the sea"]
+
+    # The index is the point. Chunks present but unindexed would still search empty.
+    hits = KnowledgeService(destination, "myai_source").search("water")
+    assert [h.content for h in hits] == ["Boil the water first"]
+
+
+def test_a_restored_document_keeps_its_project(
+    source: Session, destination: Session, tmp_path: Path
+):
+    """Memories and conversations always carried `project_id`; documents did not, so a
+    restore quietly emptied every project of its knowledge."""
+    _add_knowledge(source)
+
+    written = write_package(source, destination=tmp_path / "backup", device_id="dev")
+    with open_package(written.path) as package:
+        import_package(destination, package)
+
+    assert destination.get(models.Document, "doc_1").project_id == "prj_1"
+
+
+def test_a_package_written_before_chunks_says_so_rather_than_lying(
+    source: Session,
+    destination: Session,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A version 1 package has documents and no text. They must not come back as `ready`."""
+    _add_knowledge(source)
+
+    from myai_core.portable import package as package_module
+
+    real = package_module.collect_sections
+    monkeypatch.setattr(
+        package_module,
+        "collect_sections",
+        lambda s: [x for x in real(s) if x.path != "knowledge/chunks.json"],
+    )
+    written = write_package(source, destination=tmp_path / "old", device_id="dev")
+    with open_package(written.path) as package:
+        result = import_package(destination, package)
+
+    document = destination.get(models.Document, "doc_1")
+    assert document.status == "needs_reindex"
+    assert document.chunk_count == 0
+    assert not KnowledgeService(destination, "myai_source").search("water")
+    assert any("re-index" in note for note in result.notes)
+
+
+def test_a_current_package_leaves_ready_documents_alone(
+    source: Session, destination: Session, tmp_path: Path
+) -> None:
+    _add_knowledge(source)
+
+    written = write_package(source, destination=tmp_path / "backup", device_id="dev")
+    with open_package(written.path) as package:
+        result = import_package(destination, package)
+
+    assert destination.get(models.Document, "doc_1").status == "ready"
+    assert not any("re-index" in note for note in result.notes)
+
+
+# --- where a backup actually lands ------------------------------------------------------------
+#
+# These were all one line: `destination.with_suffix(SUFFIX)`.
+
+
+def test_an_existing_folder_means_put_it_in_here(tmp_path: Path) -> None:
+    """Pointing at a folder used to write a file *beside* it: `Backups` -> `Backups.myai`."""
+    folder = tmp_path / "Backups"
+    folder.mkdir()
+
+    resolved = resolve_destination(folder)
+
+    assert resolved.parent == folder
+    assert resolved.suffix == ".myai"
+
+
+def test_a_dot_in_the_name_is_not_eaten(tmp_path: Path) -> None:
+    """`with_suffix` replaces everything after the last dot, so `v1.2` became `v1.myai`."""
+    assert resolve_destination(tmp_path / "v1.2").name == "v1.2.myai"
+    assert resolve_destination(tmp_path / "backup.2026.01").name == "backup.2026.01.myai"
+
+
+def test_an_existing_suffix_is_not_doubled(tmp_path: Path) -> None:
+    assert resolve_destination(tmp_path / "nova.myai").name == "nova.myai"
+
+
+def test_writing_over_an_existing_backup_needs_saying_so(source: Session, tmp_path: Path) -> None:
+    first = write_package(source, destination=tmp_path / "nova")
+
+    with pytest.raises(FileExistsError):
+        write_package(source, destination=tmp_path / "nova")
+
+    again = write_package(source, destination=tmp_path / "nova", overwrite=True)
+    assert again.path == first.path
+
+
+def test_the_route_refuses_a_relative_destination(tmp_path: Path) -> None:
+    """Relative to the service's working directory is relative to nowhere anyone chose."""
+    from fastapi.testclient import TestClient
+
+    from myai_core.api.app import create_app
+    from myai_core.config import CoreSettings
+    from myai_core.paths import AppPaths
+
+    token = "owner-token"
+    app = create_app(CoreSettings(), AppPaths(data_dir=tmp_path / "install").ensure(), token=token)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        client.headers.update({"Authorization": f"Bearer {token}"})
+        client.post("/api/profile", json={"name": "Nova"})
+
+        refused = client.post("/api/portable", json={"destination": "backups/nova"})
+        assert refused.status_code == 400
+        assert "full path" in refused.json()["detail"]
+
+        # A trailing separator means a folder, even one that is not there yet.
+        folder = tmp_path / "not-created-yet"
+        written = client.post("/api/portable", json={"destination": f"{folder}/"})
+        assert written.status_code == 201, written.text
+        landed = Path(written.json()["path"])
+        assert landed.parent == folder and landed.name.startswith("myai-")
+
+        # And the same path twice does not silently replace the first one.
+        target = str(tmp_path / "nova")
+        assert client.post("/api/portable", json={"destination": target}).status_code == 201
+        clash = client.post("/api/portable", json={"destination": target})
+        assert clash.status_code == 409
+        assert (
+            client.post(
+                "/api/portable", json={"destination": target, "overwrite": True}
+            ).status_code
+            == 201
+        )

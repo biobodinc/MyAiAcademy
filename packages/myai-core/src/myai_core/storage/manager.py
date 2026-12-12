@@ -46,7 +46,16 @@ class StorageManager:
         result = StorageLocationCheck(path=str(path), ok=True)
 
         if not path.is_absolute():
+            # Stop here. Everything below resolves the path against the service's working
+            # directory, which is not a place the user named: the writability check, and the
+            # free space in particular, would be reported about whichever drive the service
+            # happens to be running from. The step showed "Path must be absolute." with
+            # "431 GB free of 1.8 TB" under it, which reads as a quibble about syntax rather
+            # than as not knowing which drive is meant.
             result.problems.append("Path must be absolute.")
+            result.ok = False
+            return result
+
         anchor = _nearest_existing_parent(path)
         if anchor is None:
             result.problems.append("No part of the path exists yet.")

@@ -222,13 +222,17 @@ def test_sync_says_what_travels_and_what_never_does(running_service: Path) -> No
     text = _unwrapped(out)
     assert "nothing is uploaded anywhere" in text
     assert "No other device has synced with this one yet" in text
-    assert "Travels between your devices" in text and "memory" in text
+    # Labels, not table names: "Memories", not "memory".
+    assert "Travels between your devices" in text and "Memories" in text
 
     code, out = _run("sync", "stays-local", data_dir=running_service)
     assert code == 0
     # The exclusion that matters most, with its reason attached rather than just a list.
     listed = _unwrapped(out)
-    assert "devices" in listed and "revoking it meaningless" in listed
+    assert "Programs you have paired" in listed and "revoking it meaningless" in listed
+    assert "pairing_codes" not in listed, "a table name reached the screen"
+    assert "ai_profile" not in listed
+    assert "engine._rebind" not in listed
 
 
 def test_sync_reports_no_conflicts_on_a_lone_installation(running_service: Path) -> None:

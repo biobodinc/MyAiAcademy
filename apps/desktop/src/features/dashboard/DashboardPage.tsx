@@ -65,8 +65,18 @@ export function DashboardPage() {
             <div className="text-xs font-semibold tracking-wide text-fg-muted uppercase">
               Your AI
             </div>
-            <h1 className="text-3xl font-bold tracking-tight">{p?.name ?? "Unnamed"}</h1>
-            <p className="text-sm text-fg-muted">{p?.personality || "No personality set yet."}</p>
+            {/*
+              `overflow-wrap: anywhere` rather than `truncate`: a name is allowed to be 64
+              characters with no spaces in it, and the choice is between wrapping it and
+              hiding it. Hiding the AI's own name on its own page is the wrong one. Without
+              either, the word overflows and the whole window gets a horizontal scrollbar.
+            */}
+            <h1 className="text-3xl font-bold tracking-tight [overflow-wrap:anywhere]">
+              {p?.name ?? "Unnamed"}
+            </h1>
+            <p className="text-sm text-fg-muted [overflow-wrap:anywhere]">
+              {p?.personality || "No personality set yet."}
+            </p>
           </div>
           <div className="flex flex-col items-end gap-2">
             <div className="text-xs text-fg-muted">Current status</div>
@@ -90,14 +100,21 @@ export function DashboardPage() {
               Console to learn the first one: its benchmark sets the level.
             </p>
           ) : null}
-          <ul className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-3">
+          {/*
+            Three columns only from `lg`. The card itself is two thirds of the width from
+            `md`, so at the 900px minimum window a third column left each tile around 170px
+            — enough for the icon, the level badge and one letter of the skill's name.
+          */}
+          <ul className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-3">
             {skills.data?.skills.map((s) => (
               <li
                 key={s.id}
-                className="flex items-center gap-2 rounded bg-bg-muted px-3 py-2 text-sm"
+                className="flex min-w-0 items-center gap-2 rounded bg-bg-muted px-3 py-2 text-sm"
               >
                 <span aria-hidden>{s.icon}</span>
-                <span className="flex-1 truncate">{s.name}</span>
+                <span className="min-w-0 flex-1 truncate" title={s.name}>
+                  {s.name}
+                </span>
                 <LevelBadge level={s.level} size="sm" />
               </li>
             ))}

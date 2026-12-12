@@ -234,6 +234,8 @@ function NameStep({ onNext, onBack }: { onNext: () => void; onBack: () => void }
         }}
         submitLabel="Continue"
         busy={create.isPending || update.isPending}
+        // The next step is nothing but this question, with room to explain it.
+        showInterests={false}
         onSubmit={(v) => {
           const payload = toCreatePayload(v);
           if (existing) {
@@ -267,7 +269,11 @@ function InterestsStep({ onNext, onBack }: { onNext: () => void; onBack: () => v
 
   return (
     <>
-      <h2 className="text-xl font-bold">
+      {/*
+        The name is in the sentence, and a name may be 64 characters with no spaces. Wrapping
+        anywhere keeps it inside the wizard instead of stretching the window.
+      */}
+      <h2 className="text-xl font-bold [overflow-wrap:anywhere]">
         What should {profile.data?.name ?? "your AI"} be good at?
       </h2>
       <p className="mb-5 text-sm text-fg-muted">
@@ -428,7 +434,9 @@ function LocalModelStep({ onNext, onBack }: { onNext: () => void; onBack: () => 
       </p>
       {models.data && !models.data.runtime_available && (
         <Alert tone="danger" title="Inference runtime missing">
-          {models.data.runtime_detail}
+          {models.data.runtime_detail} Downloading is turned off until it is back: this file is
+          several gigabytes and nothing here could run it. You can skip this step and add a model
+          later under Models.
         </Alert>
       )}
       {(models.isPending || recommended.isPending) && <Spinner />}
@@ -462,8 +470,15 @@ function LocalModelStep({ onNext, onBack }: { onNext: () => void; onBack: () => 
             <div className="mt-3 text-sm text-success">Installed and verified.</div>
           ) : (
             !running && (
+              /* No runtime, no download. See the note on `ModelsPage`'s download button. */
               <Button
                 className="mt-3"
+                disabled={models.data ? !models.data.runtime_available : true}
+                title={
+                  models.data && !models.data.runtime_available
+                    ? "The inference runtime is missing, so a downloaded model could not be run."
+                    : undefined
+                }
                 onClick={() => {
                   setShowLicense(true);
                 }}
@@ -519,7 +534,9 @@ function DoneStep({ onFinish, busy }: { onFinish: () => void; busy: boolean }) {
       <div className="text-5xl" aria-hidden>
         🎓
       </div>
-      <h2 className="mt-3 text-2xl font-bold">{profile.data?.name ?? "Your AI"} is ready</h2>
+      <h2 className="mt-3 text-2xl font-bold [overflow-wrap:anywhere]">
+        {profile.data?.name ?? "Your AI"} is ready
+      </h2>
       <p className="mx-auto mt-2 max-w-md text-sm text-fg-muted">
         Say hello in Chat, or try <code className="font-mono">/help</code>. Then open Skills or type{" "}
         <code className="font-mono">/learn conversation</code>: your AI learns a skill by passing

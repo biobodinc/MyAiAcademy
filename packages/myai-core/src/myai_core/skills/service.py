@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from myai_core.db.models import SkillEvaluation, SkillState
 from myai_core.schemas import ApiModel
+from myai_core.skills import creative
 from myai_core.skills.academy import AchievementStatus, DegreeStatus, achievements_for, degrees_for
 from myai_core.skills.catalog import SkillAvailability, SkillDefinition, SkillDomain, all_skills
 from myai_core.skills.levels import LevelBand, band_for_level, overall_level
@@ -44,6 +45,15 @@ class SkillStatus(ApiModel):
     locked: bool
     locked_reason: str | None
     learnable: bool = Field(description="A package with a measurable benchmark exists.")
+    needs: str | None = Field(
+        default=None,
+        description=(
+            "What it would take for this skill to exist, for one that cannot be learned. "
+            "Shown instead of a phase number: a phase is a fact about our plan, and what "
+            "the person in front of the screen wants to know is why their computer will not "
+            "do this."
+        ),
+    )
     package_version: str | None = None
     package: SkillPackageInfo | None = None
     area_scores: dict[str, float] = Field(default_factory=dict)
@@ -136,6 +146,7 @@ class SkillsService:
                 "Requires: " + ", ".join(m.title() for m in missing) if locked else None
             ),
             learnable=package is not None,
+            needs=creative.why_not_for_skill(definition.id) if package is None else None,
             package_version=state.package_version if state else None,
             package=(
                 SkillPackageInfo(

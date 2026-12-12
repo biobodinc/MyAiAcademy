@@ -93,7 +93,8 @@ export function ModelsPage() {
       />
       {!data.runtime_available && (
         <Alert tone="danger" title="The local inference runtime is not available">
-          {data.runtime_detail}
+          {data.runtime_detail} Downloading is turned off until it is back: a model file on its own
+          cannot answer you, and these are several gigabytes each.
         </Alert>
       )}
       {anyError && (
@@ -106,6 +107,7 @@ export function ModelsPage() {
           <ModelCard
             key={entry.id}
             entry={entry}
+            runtimeMissing={!data.runtime_available}
             onDownload={() => {
               setLicenseFor(entry);
             }}
@@ -148,6 +150,7 @@ export function ModelsPage() {
 
 function ModelCard({
   entry,
+  runtimeMissing,
   onDownload,
   onCancel,
   onActivate,
@@ -156,6 +159,7 @@ function ModelCard({
   loading,
 }: {
   entry: ModelEntry;
+  runtimeMissing: boolean;
   onDownload: () => void;
   onCancel: (jobId: string) => void;
   onActivate: () => void;
@@ -257,7 +261,23 @@ function ModelCard({
           </>
         ) : (
           !running && (
-            <Button size="sm" onClick={onDownload}>
+            /*
+              Offered only when something could run the file. The button stayed live while
+              the page was already saying the inference runtime was missing, so the obvious
+              next step was to spend half an hour on a five-gigabyte download that could not
+              be loaded afterwards. The title says why rather than leaving it to be guessed.
+            */
+            <Button
+              size="sm"
+              onClick={onDownload}
+              disabled={runtimeMissing}
+              title={
+                runtimeMissing
+                  ? "The inference runtime is missing, so a downloaded model could not be " +
+                    "run. Reinstall MyAI Academy to restore it, then download."
+                  : undefined
+              }
+            >
               <Download className="h-4 w-4" aria-hidden />
               {download?.status === "failed" ? "Retry download" : "Download"}
             </Button>

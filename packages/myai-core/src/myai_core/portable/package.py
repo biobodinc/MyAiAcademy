@@ -29,6 +29,7 @@ A `.myai` file is a ZIP. Inside::
     memory/memories.json
     conversations/*.json
     knowledge/documents.json
+    knowledge/chunks.json
     settings/preferences.json
     models/models.json
 
@@ -61,7 +62,13 @@ from myai_core.portable.crypto import KdfParams, WrongPasswordError, derive_key,
 from myai_core.portable.crypto import unseal as unseal_entry
 
 FORMAT = "myai-package"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
+"""2 added `knowledge/chunks.json`.
+
+Version 1 packages exported documents but not the text they had been split into, and the
+importer deletes every chunk before writing. A restore therefore produced a knowledge list
+that looked complete and searched empty. Reading a version 1 package still works — the
+importer marks those documents as needing a re-index rather than claiming they are ready."""
 HEADER_NAME = "myai.json"
 MANIFEST_NAME = "manifest.myai"
 SUFFIX = ".myai"
@@ -292,8 +299,20 @@ def collect_sections(session: Session) -> list[Section]:
                     "status",
                     "added_at",
                     "version",
+                    # Memories and conversations have always carried theirs. Documents did
+                    # not, so a restore quietly moved every document out of its project.
+                    "project_id",
                 ),
             ),
+        ),
+        Section(
+            # The text itself, without which the documents above are a list of titles that
+            # cannot be searched. `id` is deliberately not exported: it is an autoincrement
+            # key with no meaning outside the database it came from, and the import writes
+            # into an empty table, so letting SQLite assign fresh ones avoids carrying a
+            # collision across machines for nothing.
+            "knowledge/chunks.json",
+            _rows(session, models.Chunk, ("document_id", "ordinal", "content")),
         ),
         Section(
             "settings/preferences.json",
@@ -350,15 +369,52 @@ def _requirements(session: Session) -> Requirements:
 # ---------------------------------------------------------------------------------------
 
 
+def resolve_destination(destination: Path) -> Path:
+    """Work out the file a requested backup destination actually means.
+
+    Three things went wrong with the one-liner this replaces, `destination.with_suffix(SUFFIX)`:
+
+    * **An existing folder became a file beside it.** Pointing at `D:/Backups` wrote
+      `D:/Backups.myai` *next to* the folder, which is the one place nobody looks for it.
+      A folder now means "put it in here", with a timestamped name.
+    * **A dot in a folder or file name ate part of it.** `with_suffix` replaces whatever
+      follows the last dot, so `D:/Backups/v1.2` was written as `v1.myai` — a backup
+      silently filed under the wrong name, and the second one overwriting the first.
+      Appending is the only safe operation on a name somebody else chose.
+    * **An existing file was replaced without a word.** That is now the caller's decision
+      to make explicitly; see `overwrite`.
+
+    Two related cases are handled at the API boundary instead of here, because both need
+    something a `Path` has already thrown away or cannot know. A *relative* path is refused
+    there, where there is a person to tell — resolving it against the service's working
+    directory, which is wherever the shell happened to launch it, is how a backup ends up
+    somewhere nobody can find. And a trailing separator, which is how someone writes "a
+    folder" for a folder that does not exist yet, does not survive `Path()`: it is read off
+    the raw string before it gets here.
+    """
+    if destination.is_dir():
+        stamp = datetime.now(tz=UTC).strftime("%Y%m%d-%H%M%S")
+        return destination / f"myai-{stamp}{SUFFIX}"
+    if destination.name.endswith(SUFFIX):
+        return destination
+    # Deliberately not `with_suffix`: it would truncate at an existing dot.
+    return destination.parent / f"{destination.name}{SUFFIX}"
+
+
 def write_package(
     session: Session,
     *,
     destination: Path,
     password: str | None = None,
     device_id: str | None = None,
+    overwrite: bool = False,
 ) -> PackageResult:
     """Write a `.myai` package. With a password, everything but the header is encrypted."""
-    destination = destination if destination.suffix == SUFFIX else destination.with_suffix(SUFFIX)
+    destination = resolve_destination(destination)
+    if destination.exists() and not overwrite:
+        raise FileExistsError(
+            f"{destination.name} already exists. Choose another name, or say to replace it."
+        )
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     params = new_params() if password else None
@@ -448,6 +504,17 @@ class OpenPackage:
     _key: bytes | None
 
     def section(self, path: str) -> Any:
+        """One section's contents, or None when this package does not have that section.
+
+        None means *older*, not *damaged*. `open_package` has already refused any package
+        whose manifest vouches for an entry the archive does not contain, and any entry the
+        manifest does not vouch for, so by the time anything can call this the two agree.
+        What is left is a package written before the section existed — a version 1 file has
+        no `knowledge/chunks.json` — and the honest answer to a question about it is that
+        there is nothing there, not an exception from the zip layer.
+        """
+        if path not in self.manifest.integrity:
+            return None
         raw = self._archive.read(path)
         if self._key is not None:
             raw = unseal_entry(self._key, path, raw)

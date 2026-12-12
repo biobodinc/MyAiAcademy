@@ -35,6 +35,9 @@ class SyncedEntity:
     """One kind of row that travels, and how to recognise the same row on two machines."""
 
     name: str
+    label: str
+    """What to call this on screen. ``name`` is the wire identifier and a table name under
+    it; neither is a phrase anyone outside this file should have to read."""
     model: type[models.SyncedBase]
     uid_attr: str
     """The column that means the same thing on every device. Never the primary key: an
@@ -46,12 +49,13 @@ class SyncedEntity:
     conversation."""
     rebind_ai: bool = False
     """True when a column names the AI profile, which has a different primary key on every
-    installation. See ``engine._rebind``: the row is attached to the receiving machine's own
-    AI rather than carrying a key that means nothing there."""
+    installation. The row is attached to the receiving machine's own AI on arrival rather
+    than carrying a key that means nothing there (``engine._rebind`` does it)."""
 
 
 PROJECT = SyncedEntity(
     name="project",
+    label="Projects",
     model=models.Project,
     uid_attr="id",
     fields=(
@@ -69,6 +73,7 @@ PROJECT = SyncedEntity(
 
 CONVERSATION = SyncedEntity(
     name="conversation",
+    label="Chats",
     model=models.Conversation,
     uid_attr="id",
     fields=("id", "ai_id", "title", "created_at", "updated_at", "version", "project_id"),
@@ -78,6 +83,7 @@ CONVERSATION = SyncedEntity(
 
 MESSAGE = SyncedEntity(
     name="message",
+    label="Messages",
     model=models.Message,
     uid_attr="uid",
     fields=(
@@ -94,6 +100,7 @@ MESSAGE = SyncedEntity(
 
 MEMORY = SyncedEntity(
     name="memory",
+    label="Memories",
     model=models.Memory,
     uid_attr="uid",
     fields=(
@@ -112,6 +119,7 @@ MEMORY = SyncedEntity(
 
 SKILL_STATE = SyncedEntity(
     name="skill_state",
+    label="Skills and their levels",
     model=models.SkillState,
     uid_attr="skill_id",
     fields=(
@@ -136,43 +144,110 @@ BY_NAME: dict[str, SyncedEntity] = {entity.name: entity for entity in SYNCED}
 BY_MODEL: dict[type[models.SyncedBase], SyncedEntity] = {e.model: e for e in SYNCED}
 
 
-NOT_SYNCED: dict[str, str] = {
-    "devices": "A credential belongs to the machine it was issued to; copying it would make "
-    "revoking it meaningless.",
-    "pairing_codes": "Single-use and short-lived. A code is only meaningful to the host that "
-    "issued it.",
-    "audit_events": "Each installation keeps its own account of what was done to it. An audit "
-    "log that arrived from elsewhere is not evidence.",
-    "account_info": "Which account this installation was paired to. Each device is added to "
-    "an account deliberately, by someone entering a code on that device; copying the link "
-    "would enrol a machine nobody paired, and revoking one device would not reach it.",
-    "sync_identity": "This installation's own name and clock.",
-    "sync_peers": "Who this installation syncs with, and how far it has got.",
-    "sync_tombstones": "Deletions travel as changes, not as rows of their own.",
-    "sync_conflicts": "A local record of what was overwritten here, for the person at this "
-    "machine to look at.",
-    "preferences": "Settings belong to the machine: window state, compute limits, a chosen "
-    "model directory.",
-    "storage_config": "A storage root is a path on one computer.",
-    "jobs": "A job belongs to the machine running it, and cannot be continued elsewhere.",
-    "installed_models": "Model files live on one disk. The catalog is the same everywhere; "
-    "which files are present is not.",
-    "model_downloads": "In progress on one machine.",
-    "model_license_acceptances": "Recorded against the installation that accepted.",
-    "hardware_benchmarks": "A measurement of one machine. Copying it would be a lie about "
-    "the other.",
-    "ai_profile": "The AI's identity row is local: its primary key is generated per "
-    "installation and means nothing on another machine. What the AI knows and has learned "
-    "travels and is re-bound to the receiving machine's own AI (engine._rebind). Making two "
-    "installations agree on one identity — the same name and goals everywhere — is a "
-    "separate question that needs the account decision first.",
-    "documents": "The file itself has nowhere to go yet. A document in the list that cannot "
-    "be opened or searched is worse than not showing it.",
-    "chunks": "Derived from a document, and rebuilt wherever the file actually is.",
-    "skill_evaluations": "The history of runs on this machine. Levels travel; the transcript "
-    "of how they were reached does not.",
-    "training_runs": "As above: the outcome travels with the skill, the round-by-round "
-    "record stays where it was produced.",
+@dataclass(frozen=True, slots=True)
+class LocalOnly:
+    """One kind of record that never leaves, in words rather than in schema."""
+
+    label: str
+    """What to call it on screen. The keys below are table names, which is right for the
+    test that holds this file to classifying every table and wrong for anything a person
+    reads: "account_info" and "ai_profile" are not names, they are implementation."""
+    reason: str
+
+
+NOT_SYNCED: dict[str, LocalOnly] = {
+    "devices": LocalOnly(
+        "Programs you have paired",
+        "A credential belongs to the machine it was issued to; copying it would make "
+        "revoking it meaningless.",
+    ),
+    "pairing_codes": LocalOnly(
+        "Pairing codes",
+        "Single-use and short-lived. A code is only meaningful to the host that issued it.",
+    ),
+    "audit_events": LocalOnly(
+        "Activity log",
+        "Each installation keeps its own account of what was done to it. An audit log that "
+        "arrived from elsewhere is not evidence.",
+    ),
+    "account_info": LocalOnly(
+        "Which account this computer belongs to",
+        "Each device is added to an account deliberately, by someone entering a code on "
+        "that device; copying the link would enrol a machine nobody paired, and revoking "
+        "one device would not reach it.",
+    ),
+    "sync_identity": LocalOnly(
+        "This computer's name and clock for syncing",
+        "It is what the other devices use to tell this one apart.",
+    ),
+    "sync_peers": LocalOnly(
+        "Which devices this one syncs with",
+        "Who this installation syncs with, and how far it has got.",
+    ),
+    "sync_tombstones": LocalOnly(
+        "Record of what you have deleted",
+        "Deletions travel as changes, not as rows of their own.",
+    ),
+    "sync_conflicts": LocalOnly(
+        "Versions replaced when two devices disagreed",
+        "Kept here for the person at this machine to look at, so nothing is lost silently.",
+    ),
+    "preferences": LocalOnly(
+        "Settings",
+        "Settings belong to the machine: window state, compute limits, a chosen model directory.",
+    ),
+    "storage_config": LocalOnly(
+        "Where your files are kept",
+        "A storage root is a path on one computer.",
+    ),
+    "jobs": LocalOnly(
+        "Work in progress",
+        "A job belongs to the machine running it, and cannot be continued elsewhere.",
+    ),
+    "installed_models": LocalOnly(
+        "Models installed here",
+        "Model files live on one disk. The catalog is the same everywhere; which files are "
+        "present is not.",
+    ),
+    "model_downloads": LocalOnly(
+        "Downloads",
+        "In progress on one machine.",
+    ),
+    "model_license_acceptances": LocalOnly(
+        "Licences you have accepted",
+        "Recorded against the installation that accepted.",
+    ),
+    "hardware_benchmarks": LocalOnly(
+        "Speed tests of this computer",
+        "A measurement of one machine. Copying it would be a lie about the other.",
+    ),
+    "ai_profile": LocalOnly(
+        "Your AI's identity row",
+        "The row itself is local: it is numbered per installation and that number means "
+        "nothing on another machine. What your AI knows and has learned does travel, and "
+        "is attached to that machine's own AI when it arrives. Making two installations "
+        "agree on one identity — the same name and goals everywhere — is a separate "
+        "question that needs the account decision first.",
+    ),
+    "documents": LocalOnly(
+        "Knowledge files",
+        "The file itself has nowhere to go yet. A document in the list that cannot be "
+        "opened or searched is worse than not showing it.",
+    ),
+    "chunks": LocalOnly(
+        "The searchable text inside those files",
+        "Derived from a document, and rebuilt wherever the file actually is.",
+    ),
+    "skill_evaluations": LocalOnly(
+        "Individual skill test results",
+        "The history of runs on this machine. Levels travel; the transcript of how they "
+        "were reached does not.",
+    ),
+    "training_runs": LocalOnly(
+        "Individual training runs",
+        "As above: the outcome travels with the skill, the round-by-round record stays "
+        "where it was produced.",
+    ),
 }
 """Every table that is not synced, with the reason. Tested for completeness, so a new table
 cannot be added without someone deciding which side of this line it falls on."""

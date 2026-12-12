@@ -59,6 +59,42 @@ def test_memory_crud_and_search(session: Session, ai_id: str) -> None:
     assert svc.clear() == 1 and svc.list_all() == []
 
 
+def test_a_short_word_is_matched_rather_than_guessed_at(session: Session, ai_id: str) -> None:
+    """Searching for "c++" used to return "be concise".
+
+    FTS5 indexes only letters and digits, so "c++" is the single token ``c``, and the query
+    builder's prefix star turned that into *everything beginning with c*. The star is now
+    added only when the tokenizer will see two characters or more, so a short word is
+    searched for exactly instead of being treated as the start of a longer one.
+    """
+    svc = MemoryService(session, ai_id)
+    svc.add(MemoryCreate(content="Alex writes c++ at work"))
+    svc.add(MemoryCreate(content="Be concise in replies"))
+    svc.add(MemoryCreate(content="Prefers coding over meetings"))
+
+    assert [m.content for m in svc.search("c++")] == ["Alex writes c++ at work"]
+    # The star still earns its place on anything long enough for it to mean something.
+    assert {m.content for m in svc.search("cod")} == {"Prefers coding over meetings"}
+
+
+def test_a_query_the_index_cannot_hold_falls_back_to_a_substring(
+    session: Session, ai_id: str
+) -> None:
+    """The docstring promised a LIKE fallback; the method returned an empty list.
+
+    A query of pure punctuation has no tokens at all, so the index cannot answer it however
+    the query is phrased. That is the one case where scanning the text is the right answer.
+    """
+    svc = MemoryService(session, ai_id)
+    svc.add(MemoryCreate(content="Use ++ to increment"))
+    svc.add(MemoryCreate(content="Nothing of the sort here"))
+
+    assert [m.content for m in svc.search("++")] == ["Use ++ to increment"]
+    assert svc.search("   ") == []
+    # A LIKE wildcard the user typed is a literal, not a search for everything.
+    assert svc.search("%") == []
+
+
 def test_memory_is_scoped_per_ai(session: Session, ai_id: str) -> None:
     other = MemoryService(session, "myai_other")
     MemoryService(session, ai_id).add(MemoryCreate(content="private fact"))

@@ -92,7 +92,15 @@ def test_every_table_is_either_synced_or_has_a_reason_not_to_be(db: Session) -> 
     classified = synced | set(NOT_SYNCED)
     assert tables <= classified, f"not classified as syncing or not: {sorted(tables - classified)}"
     assert not (synced & set(NOT_SYNCED)), "a table cannot be both"
-    assert all(reason.strip() for reason in NOT_SYNCED.values()), "every exclusion needs a reason"
+    assert all(kind.reason.strip() for kind in NOT_SYNCED.values()), (
+        "every exclusion needs a reason"
+    )
+    assert all(kind.label.strip() for kind in NOT_SYNCED.values()), (
+        "every exclusion needs a name a person can read, not just a table name"
+    )
+    assert not any("_" in kind.label for kind in NOT_SYNCED.values()), (
+        "a label with an underscore in it is a table name that escaped onto the screen"
+    )
 
 
 def test_what_a_conflict_keeps_is_erasable_like_anything_else(db: Session) -> None:
@@ -635,8 +643,10 @@ def test_the_overview_says_what_travels_and_what_does_not(
 
     assert overview["install_id"].startswith("inst_")
     assert {kind["name"] for kind in overview["syncs"]} == {e.name for e in SYNCED}
-    assert "devices" in overview["stays_local"]
-    assert "credential" in overview["stays_local"]["devices"]
+    local = {kind["name"]: kind for kind in overview["stays_local"]}
+    assert "devices" in local
+    assert "credential" in local["devices"]["reason"]
+    assert local["devices"]["label"] == "Programs you have paired"
     assert "nothing is uploaded anywhere" in overview["detail"]
     # Nothing that travels carries a secret.
     for kind in overview["syncs"]:

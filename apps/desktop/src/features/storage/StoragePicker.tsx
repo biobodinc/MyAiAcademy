@@ -83,7 +83,14 @@ export function StoragePicker({ onConfigured }: { onConfigured?: () => void }) {
               {p}
             </Alert>
           ))}
-          {check.data.free_bytes != null && (
+          {/*
+            Only once the folder is usable. A figure for free space under "Path must be
+            absolute." or "That location is not writable" invites you to read the figure as
+            the answer and the problem as a quibble; it is the other way round. Low space is
+            a warning rather than a blocker, so `ok` stays true and the figure is exactly
+            what you want to see then.
+          */}
+          {check.data.ok && check.data.free_bytes != null && (
             <p className="text-fg-muted">
               {formatBytes(check.data.free_bytes, 0)} free of{" "}
               {formatBytes(check.data.total_bytes, 0)}

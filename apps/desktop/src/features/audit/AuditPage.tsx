@@ -32,7 +32,12 @@ export function AuditPage() {
                 <span className="w-24 shrink-0 rounded-md bg-bg-muted px-2 py-0.5 text-center text-xs">
                   {e.category}
                 </span>
-                <span className="flex-1">{e.summary}</span>
+                {/*
+                  A summary quotes what the user named — "Renamed your AI to <name>" — so it
+                  can contain a 64-character word. `min-w-0` with `overflow-wrap: anywhere`
+                  wraps it instead of widening the page.
+                */}
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{e.summary}</span>
               </li>
             ))}
           </ol>

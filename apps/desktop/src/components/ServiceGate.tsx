@@ -4,20 +4,30 @@
  * Blocks the UI until the local service is reachable, and explains failures instead of
  * showing a broken dashboard (spec §67: never hide failures).
  */
-import { useQuery } from "@tanstack/react-query";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 
-import { describeError, useStatus } from "../lib/api";
-import { getServiceState, inTauri, restartService } from "../lib/tauri";
+import { describeError, useServiceState, useStatus } from "../lib/api";
+import { inTauri, restartService } from "../lib/tauri";
 import { Alert, Button, Spinner } from "./ui";
 
 export function ServiceGate({ children }: { children: ReactNode }) {
-  const shell = useQuery({
-    queryKey: ["shell", "service-state"],
-    queryFn: getServiceState,
-    refetchInterval: (q) => (q.state.data?.kind === "running" ? false : 1000),
-  });
+  // Keeps polling after the service comes up. It used to stop at the first success, so a
+  // service that died later was never noticed: the sidebar went on claiming it was running
+  // while every action failed with no way to retry. See `useServiceState`.
+  const shell = useServiceState();
   const status = useStatus(shell.data?.kind === "running" ? 10_000 : 0);
+
+  /**
+   * A failing status poll is the earliest evidence the service has gone, and it arrives
+   * before the next shell poll would. Asking the shell straight away turns a ten-second
+   * window of "nothing works and nothing says why" into roughly one.
+   */
+  useEffect(() => {
+    if (status.isError) void shell.refetch();
+    // `shell.refetch` is stable; depending on the whole query object would re-run this on
+    // every poll result rather than on a transition into failure.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status.isError, status.errorUpdatedAt]);
 
   if (shell.data?.kind === "failed") {
     return (

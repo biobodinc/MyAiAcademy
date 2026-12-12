@@ -49,6 +49,23 @@ def test_check_rejects_relative_and_files(manager: StorageManager, tmp_path: Pat
     assert "not a directory" in " ".join(manager.check_location(str(f)).problems)
 
 
+def test_a_relative_path_is_not_described_as_a_drive(manager: StorageManager) -> None:
+    """It used to answer with the free space of whatever drive the service runs from.
+
+    Everything after the absolute check resolves against the process working directory, so
+    "MyAI" was validated — and measured — against a location the user never named. The
+    onboarding step then showed "Path must be absolute." with hundreds of gigabytes free
+    underneath it, which reads as a syntax quibble rather than as not knowing which drive is
+    meant. There is no drive to report, so nothing is reported.
+    """
+    check = manager.check_location("relative/path")
+    assert check.ok is False
+    assert check.problems == ["Path must be absolute."]
+    assert check.free_bytes is None
+    assert check.total_bytes is None
+    assert check.is_removable is None
+
+
 def test_check_rejects_non_empty_foreign_dir(manager: StorageManager, tmp_path: Path) -> None:
     d = tmp_path / "docs"
     d.mkdir()

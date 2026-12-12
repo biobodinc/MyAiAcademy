@@ -2635,6 +2635,28 @@ export interface components {
          * @enum {string}
          */
         LevelBand: "unlearned" | "beginner" | "developing" | "capable" | "advanced" | "expert";
+        /**
+         * LocalOnlyKind
+         * @description One kind of record that never leaves, named in words.
+         *
+         *     ``name`` is a table name, which is the right key for the registry and the wrong thing
+         *     to put in front of a person. Both are sent so a client can show the label and still
+         *     identify the record.
+         */
+        LocalOnlyKind: {
+            /**
+             * Label
+             * @description What to call this on screen.
+             */
+            label: string;
+            /**
+             * Name
+             * @description The table it lives in. Not for display.
+             */
+            name: string;
+            /** Reason */
+            reason: string;
+        };
         /** ManifestRead */
         ManifestRead: {
             /** Ai Name */
@@ -2948,10 +2970,16 @@ export interface components {
         PackageRequest: {
             /**
              * Destination
-             * @description Where to write it. Blank uses the cache.
+             * @description Absolute path to write to. A folder means 'put a timestamped file in here'. Blank uses the cache.
              * @default
              */
             destination: string;
+            /**
+             * Overwrite
+             * @description Replace the file if one is already there. Off by default: the thing most likely to be at a backup path is an earlier backup.
+             * @default false
+             */
+            overwrite: boolean;
             /**
              * Password
              * @description Locks the package. Without one, anyone who finds the file can read it.
@@ -3196,42 +3224,44 @@ export interface components {
          * @enum {string}
          */
         PrivacyMode: "private";
-        /** PrivacySummary */
+        /**
+         * PrivacySummary
+         * @description What is actually true about this installation right now.
+         *
+         *     Every field is computed. They were defaults once — ``account_linked: bool = False``,
+         *     ``connected_apps: int = 0`` — and the notes beside them were a fixed list of sentences,
+         *     which is how this screen came to tell people it had "no cloud account, sync or upload
+         *     code paths at all" and "only listens on 127.0.0.1" while sync, device pairing and an
+         *     opt-in HTTPS listener were all present in the build. A privacy screen that asserts
+         *     something it has not checked is worse than no privacy screen: it is believed.
+         */
         PrivacySummary: {
-            /**
-             * Account Linked
-             * @default false
-             */
+            /** Account Linked */
             account_linked: boolean;
-            /**
-             * Cloud Ai Data Uploads
-             * @default 0
-             */
+            /** Cloud Ai Data Uploads */
             cloud_ai_data_uploads: number;
-            /**
-             * Cloud Backup
-             * @default false
-             */
+            /** Cloud Backup */
             cloud_backup: boolean;
             /** Community Sharing */
             community_sharing: boolean;
-            /**
-             * Connected Apps
-             * @default 0
-             */
+            /** Connected Apps */
             connected_apps: number;
-            /**
-             * Connected Devices
-             * @default 0
-             */
+            /** Connected Devices */
             connected_devices: number;
+            /**
+             * Network Access
+             * @description Whether paired devices on this network can reach the service right now.
+             */
+            network_access: boolean;
             /** Notes */
             notes: string[];
-            /**
-             * Private Data Location
-             * @default Local only
-             */
+            /** Private Data Location */
             private_data_location: string;
+            /**
+             * Synced Devices
+             * @description Other installations of yours this one has synced with.
+             */
+            synced_devices: number;
         };
         /** ProfileCreate */
         ProfileCreate: {
@@ -3647,6 +3677,11 @@ export interface components {
             locked_reason: string | null;
             /** Name */
             name: string;
+            /**
+             * Needs
+             * @description What it would take for this skill to exist, for one that cannot be learned. Shown instead of a phase number: a phase is a fact about our plan, and what the person in front of the screen wants to know is why their computer will not do this.
+             */
+            needs: string | null;
             package: components["schemas"]["SkillPackageInfo"] | null;
             /** Package Version */
             package_version: string | null;
@@ -3744,7 +3779,15 @@ export interface components {
         };
         /** SyncedKind */
         SyncedKind: {
-            /** Name */
+            /**
+             * Label
+             * @description What to call this on screen.
+             */
+            label: string;
+            /**
+             * Name
+             * @description The wire identifier. Not for display.
+             */
             name: string;
             /**
              * Travels
@@ -3770,11 +3813,9 @@ export interface components {
             peers: components["schemas"]["PeerRead"][];
             /**
              * Stays Local
-             * @description Every table that never leaves, and why not.
+             * @description Every kind of record that never leaves, and why not.
              */
-            stays_local: {
-                [key: string]: string;
-            };
+            stays_local: components["schemas"]["LocalOnlyKind"][];
             /** Syncs */
             syncs: components["schemas"]["SyncedKind"][];
             /** Unresolved Conflicts */
@@ -4094,6 +4135,7 @@ export type SchemaJobSummary = components['schemas']['JobSummary'];
 export type SchemaKnowledgeOverview = components['schemas']['KnowledgeOverview'];
 export type SchemaLearnPreview = components['schemas']['LearnPreview'];
 export type SchemaLevelBand = components['schemas']['LevelBand'];
+export type SchemaLocalOnlyKind = components['schemas']['LocalOnlyKind'];
 export type SchemaManifestRead = components['schemas']['ManifestRead'];
 export type SchemaMemoryCategory = components['schemas']['MemoryCategory'];
 export type SchemaMemoryCreate = components['schemas']['MemoryCreate'];

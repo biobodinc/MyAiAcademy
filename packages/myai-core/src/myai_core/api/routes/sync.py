@@ -42,8 +42,22 @@ router = APIRouter(prefix="/sync", tags=["sync"])
 
 
 class SyncedKind(ApiModel):
-    name: str
+    name: str = Field(description="The wire identifier. Not for display.")
+    label: str = Field(description="What to call this on screen.")
     travels: list[str] = Field(description="The columns that leave this machine.")
+
+
+class LocalOnlyKind(ApiModel):
+    """One kind of record that never leaves, named in words.
+
+    ``name`` is a table name, which is the right key for the registry and the wrong thing
+    to put in front of a person. Both are sent so a client can show the label and still
+    identify the record.
+    """
+
+    name: str = Field(description="The table it lives in. Not for display.")
+    label: str = Field(description="What to call this on screen.")
+    reason: str
 
 
 class PeerRead(ApiModel):
@@ -63,8 +77,8 @@ class SyncOverview(ApiModel):
     peers: list[PeerRead]
     unresolved_conflicts: int
     syncs: list[SyncedKind]
-    stays_local: dict[str, str] = Field(
-        description="Every table that never leaves, and why not.",
+    stays_local: list[LocalOnlyKind] = Field(
+        description="Every kind of record that never leaves, and why not.",
     )
     detail: str
 
@@ -122,8 +136,11 @@ def read_overview(session: SessionDep, caller: CallerDep) -> SyncOverview:
         next_seq=me.next_seq,
         peers=[PeerRead.model_validate(p) for p in peers],
         unresolved_conflicts=int(unresolved),
-        syncs=[SyncedKind(name=e.name, travels=list(e.fields)) for e in SYNCED],
-        stays_local=dict(NOT_SYNCED),
+        syncs=[SyncedKind(name=e.name, label=e.label, travels=list(e.fields)) for e in SYNCED],
+        stays_local=[
+            LocalOnlyKind(name=table, label=kind.label, reason=kind.reason)
+            for table, kind in sorted(NOT_SYNCED.items(), key=lambda pair: pair[1].label)
+        ],
         detail=(
             "Syncing runs between your own devices, over the same pinned connection pairing "
             "uses. There is no server in the middle: nothing is uploaded anywhere, and a "

@@ -42,7 +42,7 @@ export function SyncPage() {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Devices in sync" value={d.peers.length} />
             <Stat label="Kinds that travel" value={d.syncs.length} />
-            <Stat label="Stays on this machine" value={Object.keys(d.stays_local).length} />
+            <Stat label="Stays on this machine" value={d.stays_local.length} />
             <Stat label="Unresolved clashes" value={d.unresolved_conflicts} />
           </div>
           <p className="mt-3 text-sm text-fg-muted">{d.detail}</p>
@@ -113,13 +113,11 @@ export function SyncPage() {
             Every kind of record that stays here, and the reason it does.
           </p>
           <dl className="space-y-2 text-sm">
-            {Object.entries(d.stays_local)
-              .sort(([a], [b]) => a.localeCompare(b))
-              .map(([name, reason]) => (
-                <Row key={name} label={name}>
-                  <span className="text-fg-muted">{reason}</span>
-                </Row>
-              ))}
+            {d.stays_local.map((kind) => (
+              <Row key={kind.name} label={kind.label}>
+                <span className="text-fg-muted">{kind.reason}</span>
+              </Row>
+            ))}
           </dl>
         </Card>
 
@@ -129,7 +127,7 @@ export function SyncPage() {
           </p>
           <dl className="space-y-1 text-sm">
             {d.syncs.map((kind) => (
-              <Row key={kind.name} label={kind.name}>
+              <Row key={kind.name} label={kind.label}>
                 <span className="font-mono text-xs text-fg-muted">{kind.travels.join(", ")}</span>
               </Row>
             ))}

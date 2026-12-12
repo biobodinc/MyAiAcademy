@@ -2645,6 +2645,32 @@
         "title": "LevelBand",
         "type": "string"
       },
+      "LocalOnlyKind": {
+        "description": "One kind of record that never leaves, named in words.\n\n``name`` is a table name, which is the right key for the registry and the wrong thing\nto put in front of a person. Both are sent so a client can show the label and still\nidentify the record.",
+        "properties": {
+          "label": {
+            "description": "What to call this on screen.",
+            "title": "Label",
+            "type": "string"
+          },
+          "name": {
+            "description": "The table it lives in. Not for display.",
+            "title": "Name",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "label",
+          "reason"
+        ],
+        "title": "LocalOnlyKind",
+        "type": "object"
+      },
       "ManifestRead": {
         "properties": {
           "ai_name": {
@@ -3558,9 +3584,15 @@
         "properties": {
           "destination": {
             "default": "",
-            "description": "Where to write it. Blank uses the cache.",
+            "description": "Absolute path to write to. A folder means 'put a timestamped file in here'. Blank uses the cache.",
             "title": "Destination",
             "type": "string"
+          },
+          "overwrite": {
+            "default": false,
+            "description": "Replace the file if one is already there. Off by default: the thing most likely to be at a backup path is an earlier backup.",
+            "title": "Overwrite",
+            "type": "boolean"
           },
           "password": {
             "default": "",
@@ -4215,19 +4247,17 @@
         "type": "string"
       },
       "PrivacySummary": {
+        "description": "What is actually true about this installation right now.\n\nEvery field is computed. They were defaults once \u2014 ``account_linked: bool = False``,\n``connected_apps: int = 0`` \u2014 and the notes beside them were a fixed list of sentences,\nwhich is how this screen came to tell people it had \"no cloud account, sync or upload\ncode paths at all\" and \"only listens on 127.0.0.1\" while sync, device pairing and an\nopt-in HTTPS listener were all present in the build. A privacy screen that asserts\nsomething it has not checked is worse than no privacy screen: it is believed.",
         "properties": {
           "account_linked": {
-            "default": false,
             "title": "Account Linked",
             "type": "boolean"
           },
           "cloud_ai_data_uploads": {
-            "default": 0,
             "title": "Cloud Ai Data Uploads",
             "type": "integer"
           },
           "cloud_backup": {
-            "default": false,
             "title": "Cloud Backup",
             "type": "boolean"
           },
@@ -4236,14 +4266,17 @@
             "type": "boolean"
           },
           "connected_apps": {
-            "default": 0,
             "title": "Connected Apps",
             "type": "integer"
           },
           "connected_devices": {
-            "default": 0,
             "title": "Connected Devices",
             "type": "integer"
+          },
+          "network_access": {
+            "description": "Whether paired devices on this network can reach the service right now.",
+            "title": "Network Access",
+            "type": "boolean"
           },
           "notes": {
             "items": {
@@ -4253,9 +4286,13 @@
             "type": "array"
           },
           "private_data_location": {
-            "default": "Local only",
             "title": "Private Data Location",
             "type": "string"
+          },
+          "synced_devices": {
+            "description": "Other installations of yours this one has synced with.",
+            "title": "Synced Devices",
+            "type": "integer"
           }
         },
         "required": [
@@ -4266,6 +4303,8 @@
           "connected_devices",
           "connected_apps",
           "account_linked",
+          "network_access",
+          "synced_devices",
           "notes"
         ],
         "title": "PrivacySummary",
@@ -5236,6 +5275,18 @@
             "title": "Name",
             "type": "string"
           },
+          "needs": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it would take for this skill to exist, for one that cannot be learned. Shown instead of a phase number: a phase is a fact about our plan, and what the person in front of the screen wants to know is why their computer will not do this.",
+            "title": "Needs"
+          },
           "package": {
             "anyOf": [
               {
@@ -5315,6 +5366,7 @@
           "locked",
           "locked_reason",
           "learnable",
+          "needs",
           "package_version",
           "package",
           "area_scores"
@@ -5651,12 +5703,12 @@
             "type": "array"
           },
           "stays_local": {
-            "additionalProperties": {
-              "type": "string"
+            "description": "Every kind of record that never leaves, and why not.",
+            "items": {
+              "$ref": "#/components/schemas/LocalOnlyKind"
             },
-            "description": "Every table that never leaves, and why not.",
             "title": "Stays Local",
-            "type": "object"
+            "type": "array"
           },
           "syncs": {
             "items": {
@@ -5684,7 +5736,13 @@
       },
       "SyncedKind": {
         "properties": {
+          "label": {
+            "description": "What to call this on screen.",
+            "title": "Label",
+            "type": "string"
+          },
           "name": {
+            "description": "The wire identifier. Not for display.",
             "title": "Name",
             "type": "string"
           },
@@ -5699,6 +5757,7 @@
         },
         "required": [
           "name",
+          "label",
           "travels"
         ],
         "title": "SyncedKind",

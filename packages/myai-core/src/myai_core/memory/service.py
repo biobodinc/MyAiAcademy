@@ -111,7 +111,7 @@ class MemoryService:
         """Full-text search (FTS5, porter stemming). Falls back to LIKE on odd input."""
         cleaned = _fts_query(query)
         if not cleaned:
-            return []
+            return self._search_like(query, limit)
         stmt = text(
             "SELECT m.id FROM memories_fts f JOIN memories m ON m.id = f.rowid "
             "WHERE memories_fts MATCH :q AND m.ai_id = :ai ORDER BY bm25(memories_fts) LIMIT :n"
@@ -124,13 +124,53 @@ class MemoryService:
         rows = {r.id: r for r in self._session.scalars(select(Memory).where(Memory.id.in_(ids)))}
         return [rows[i] for i in ids if i in rows]
 
+    def _search_like(self, query: str, limit: int) -> list[Memory]:
+        """For a query the full-text index cannot represent, such as "+++" or "<=".
+
+        FTS5's tokenizer keeps only letters and digits, so a query made entirely of
+        punctuation has nothing to match on and the index cannot answer at all. A plain
+        substring search can, and the text is short. This is the fallback the docstring
+        above has always promised and never had: the method used to return an empty list.
+        """
+        needle = query.strip()
+        if not needle:
+            return []
+        escaped = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        return list(
+            self._session.scalars(
+                select(Memory)
+                .where(Memory.ai_id == self._ai_id)
+                .where(Memory.content.like(f"%{escaped}%", escape="\\"))
+                .order_by(Memory.created_at.desc())
+                .limit(limit)
+            )
+        )
+
     def for_prompt(self) -> list[Memory]:
         """Most recent memories, capped, for inclusion in the system prompt."""
         return self.list_all(limit=MAX_MEMORIES_IN_PROMPT)
 
 
 def _fts_query(raw: str) -> str:
-    """Build a safe FTS5 query: each word quoted, ANDed, prefix-matched."""
+    """Build a safe FTS5 query: each word quoted, ANDed, and prefix-matched where that helps.
+
+    The prefix star is the subtle part. FTS5's tokenizer keeps only letters and digits, so
+    "c++" is indexed and queried as the single token ``c`` — and ``"c++"*`` therefore asks
+    for *everything beginning with c*. Searching your memories for "c++" came back with
+    "be concise", which is not a near miss but a different question entirely.
+
+    So a word is quoted whole, always, and the star is added only when what the tokenizer
+    will actually see is at least two characters long. ``"c++"`` on its own matches the
+    token ``c`` exactly, which is the row that contains "c++" and not the row that contains
+    "concise". Words are never dropped: a short one is still worth searching for, it is only
+    not worth guessing the end of.
+    """
     words = [w.strip('"').strip() for w in raw.split()]
     words = [w for w in words if w]
-    return " ".join(f'"{w}"*' for w in words[:12])
+    terms = []
+    for word in words[:12]:
+        searchable = "".join(ch for ch in word if ch.isalnum())
+        if not searchable:
+            continue  # Nothing the index could match. Left to the LIKE fallback.
+        terms.append(f'"{word}"*' if len(searchable) > 1 else f'"{word}"')
+    return " ".join(terms)

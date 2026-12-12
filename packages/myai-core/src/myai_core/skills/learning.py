@@ -27,7 +27,7 @@ from myai_core.hardware.models import HardwareReport, HardwareTier
 from myai_core.preferences.schemas import ComputePreset
 from myai_core.schemas import ApiModel
 from myai_core.skills.catalog import SkillDefinition, get_skill
-from myai_core.skills.creative import all_statuses as all_creative_statuses
+from myai_core.skills.creative import why_not_for_skill
 from myai_core.skills.evaluate import EvaluationOutcome, level_from_score
 from myai_core.skills.packages import (
     INSTRUCTIONS,
@@ -356,9 +356,9 @@ def _no_package_reason(skill: SkillDefinition) -> str:
     that can produce a picture or a sound, which this build has none of and will not
     substitute an online service for. Saying "planned for Phase 10" would hide that.
     """
-    for status in all_creative_statuses():
-        if status.skill_id == skill.id and not status.available:
-            return f"{skill.name} cannot be learned here. {status.detail} Needs: {status.needs}"
+    why_not = why_not_for_skill(skill.id)
+    if why_not is not None:
+        return f"{skill.name} cannot be learned here. {why_not}"
     return (
         f"{skill.name} has no skill package yet: there is no measurable benchmark for it in "
         f"this build (planned for Phase {skill.planned_phase})."

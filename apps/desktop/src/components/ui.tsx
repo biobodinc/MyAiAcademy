@@ -230,9 +230,17 @@ export function PageHeader({
 }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-fg-muted">{subtitle}</p>}
+      {/*
+        Some titles are user-supplied — My AI uses the AI's own name — and a name is allowed
+        to be 64 characters with no spaces in it. `min-w-0` lets the column shrink and
+        `overflow-wrap: anywhere` breaks the word, which together keep a long name from
+        putting a horizontal scrollbar on the window.
+      */}
+      <div className="min-w-0">
+        <h1 className="text-2xl font-bold tracking-tight [overflow-wrap:anywhere]">{title}</h1>
+        {subtitle && (
+          <p className="mt-1 text-sm text-fg-muted [overflow-wrap:anywhere]">{subtitle}</p>
+        )}
       </div>
       {action}
     </div>
