@@ -19,7 +19,12 @@ export default defineConfig({
   },
   envPrefix: ["VITE_", "TAURI_ENV_*"],
   build: {
-    target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "safari13",
+    // safari13 came from the Tauri template, and Vite 8's esbuild refuses to transpile
+    // destructuring that far down ("not supported yet"), which broke the production build
+    // outright. It was also lower than this app has ever needed: tauri.conf.json sets
+    // minimumSystemVersion 12.0, and macOS Monterey ships Safari 15 — so the JS target now
+    // matches the floor the bundle already declares, rather than being raised arbitrarily.
+    target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "safari15",
     minify: process.env.TAURI_ENV_DEBUG ? false : "esbuild",
     sourcemap: Boolean(process.env.TAURI_ENV_DEBUG),
   },

@@ -8,12 +8,12 @@ yourself is not. Signing is still worth doing — it proves a build has not been
 it left the runner, and it gives the app one stable identity instead of a new one each
 release — but it does not remove a single dialog.
 
-| System | Unsigned | Self-signed | What clears it |
-| ------ | -------- | ----------- | -------------- |
-| Windows SmartScreen | "Windows protected your PC", Unknown publisher | Same warning; the signature also reports as untrusted, because the certificate chains to nothing Windows trusts | OV certificate plus download volume, or EV for day one |
-| Windows Defender | May quarantine the bundled Python runtime on heuristics | No change — signing is not an antivirus input | Submit a false positive to Microsoft |
-| macOS Gatekeeper | "Apple could not verify this app is free of malware" | No change; Gatekeeper accepts only Developer ID | Apple Developer ID plus notarisation |
-| Linux, ChromeOS | Nothing blocks | Nothing blocks | Already fine |
+| System              | Unsigned                                                | Self-signed                                                                                                     | What clears it                                         |
+| ------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Windows SmartScreen | "Windows protected your PC", Unknown publisher          | Same warning; the signature also reports as untrusted, because the certificate chains to nothing Windows trusts | OV certificate plus download volume, or EV for day one |
+| Windows Defender    | May quarantine the bundled Python runtime on heuristics | No change — signing is not an antivirus input                                                                   | Submit a false positive to Microsoft                   |
+| macOS Gatekeeper    | "Apple could not verify this app is free of malware"    | No change; Gatekeeper accepts only Developer ID                                                                 | Apple Developer ID plus notarisation                   |
+| Linux, ChromeOS     | Nothing blocks                                          | Nothing blocks                                                                                                  | Already fine                                           |
 
 ## What each option costs
 
