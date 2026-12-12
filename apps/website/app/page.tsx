@@ -29,6 +29,21 @@ const pillars = [
 ];
 
 /**
+ * The hero's second column. Not a screenshot and not styled as one: a mock of real output
+ * would be a claim dressed as evidence, which is the opposite of what this page is for. It
+ * is a ledger, set in the face reserved for facts, and every row is checkable against the
+ * privacy policy.
+ */
+const ledger: Array<{ what: string; leaves: string; emphasis?: boolean }> = [
+  { what: "Conversations", leaves: "Nothing", emphasis: true },
+  { what: "Memories and files", leaves: "Nothing", emphasis: true },
+  { what: "Model weights", leaves: "Nothing", emphasis: true },
+  { what: "Online check", leaves: "TCP connect, no payload" },
+  { what: "Model downloads", leaves: "Only when you ask" },
+  { what: "Account, if you make one", leaves: "Email, device list" },
+];
+
+/**
  * The most unusual thing on this site is that it says what is not finished. Set as a
  * spec sheet in monospace, so a state reads as a measurement rather than a promise.
  */
@@ -60,12 +75,12 @@ const status = [
 export default function HomePage() {
   return (
     <div>
-      {/* Hero. Left-aligned and asymmetric: the claim takes the wide column, the caveat
-          sits beside it rather than under it, so the page opens with both at once. */}
-      <section className="grid gap-10 md:grid-cols-12 md:gap-8">
-        <div className="md:col-span-8">
-          <p className="datum text-accent uppercase">{SITE.tagline}</p>
-          <h1 className="display mt-5 text-[2.75rem] sm:text-6xl md:text-7xl">
+      {/* Hero. Asymmetric on purpose: the claim takes the wide column and the ledger that
+          backs it sits alongside, so the page opens with the promise and the receipt. */}
+      <section className="ruled animate-rise grid gap-10 md:grid-cols-12 md:gap-10">
+        <div className="md:col-span-7">
+          <p className="eyebrow text-accent">{SITE.tagline}</p>
+          <h1 className="display mt-5 text-[2.75rem] sm:text-6xl md:text-[4.25rem]">
             A personal AI you
             <br />
             actually own.
@@ -79,46 +94,62 @@ export default function HomePage() {
               Download
             </Link>
             <Link
-              href="/privacy"
+              href="/features"
               className="rounded-sharp border border-fg px-6 py-3 text-center font-medium transition-colors hover:bg-fg hover:text-bg"
             >
-              Read the privacy promise
+              See what it does
             </Link>
           </div>
           <p className="mt-4 text-sm text-fg-muted">
-            Or read the{" "}
-            <Link className="underline underline-offset-4 hover:text-fg" href="/features">
-              full feature list
+            Free, and nothing to sign up for. The{" "}
+            <Link className="underline underline-offset-4 hover:text-fg" href="/privacy">
+              privacy promise
             </Link>{" "}
-            — every capability, with its limits printed beside it.
+            explains what that buys you.
           </p>
         </div>
 
-        <aside className="border-accent border-l-2 pl-5 md:col-span-4 md:pt-2">
-          <p className="datum text-fg-muted uppercase">Read first</p>
-          <p className="mt-3 text-sm text-fg-muted">
-            Installers are not published yet, no catalog model has been run on consumer hardware by
-            the author, and the phone app cannot finish pairing without a development build.
+        <aside className="panel self-start p-5 md:col-span-5 md:p-6" aria-labelledby="ledger">
+          <h2 id="ledger" className="eyebrow text-fg-faint">
+            What leaves this machine
+          </h2>
+          <dl className="mt-4">
+            {ledger.map((row) => (
+              <div
+                key={row.what}
+                className="flex items-baseline justify-between gap-4 border-b border-border py-2.5 last:border-b-0"
+              >
+                <dt className="text-sm">{row.what}</dt>
+                <dd
+                  className={`datum shrink-0 text-right ${row.emphasis ? "text-accent" : "text-fg-muted"}`}
+                >
+                  {row.leaves}
+                </dd>
+              </div>
+            ))}
+          </dl>
+          <p className="mt-4 text-xs text-fg-muted">
+            Not a screenshot — a list you can check against the{" "}
+            <Link className="underline underline-offset-4 hover:text-fg" href="/legal/privacy">
+              privacy policy
+            </Link>
+            .
           </p>
-          <Link
-            href="/disclosures"
-            className="mt-3 inline-block text-sm text-accent underline underline-offset-4"
-          >
-            The full list of what is not finished
-          </Link>
         </aside>
       </section>
 
       {/* An indexed list, not a card grid. The rules carry the structure. */}
-      <section className="mt-20 border-t border-border sm:mt-28">
+      <section className="mt-16 border-t border-border sm:mt-24">
         <dl>
           {pillars.map((p, i) => (
             <div
               key={p.title}
-              className="grid items-baseline gap-x-6 gap-y-2 border-b border-border py-6 sm:grid-cols-12 sm:py-7"
+              className="group grid items-baseline gap-x-6 gap-y-2 border-b border-border py-6 transition-colors hover:bg-bg-elevated sm:grid-cols-12 sm:py-7"
             >
               <dt className="flex items-baseline gap-4 sm:col-span-4">
-                <span className="datum text-fg-muted">{String(i + 1).padStart(2, "0")}</span>
+                <span className="datum text-fg-faint transition-colors group-hover:text-accent">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
                 <span className="display text-2xl sm:text-3xl">{p.title}</span>
               </dt>
               <dd className="text-fg-muted sm:col-span-8 sm:text-lg">{p.body}</dd>
@@ -127,9 +158,10 @@ export default function HomePage() {
         </dl>
       </section>
 
-      <section className="mt-24 sm:mt-32">
+      <section className="mt-20 sm:mt-28">
         <div className="max-w-2xl">
-          <h2 className="display text-3xl sm:text-4xl">Where the project is</h2>
+          <p className="eyebrow text-fg-faint">Build status</p>
+          <h2 className="display mt-3 text-3xl sm:text-4xl">Where the project is</h2>
           <p className="mt-4 text-fg-muted">
             MyAI Academy is built phase by phase, by{" "}
             <a
@@ -140,28 +172,8 @@ export default function HomePage() {
             >
               {SITE.author}
             </a>
-            .{" "}
-            {SITE.sourcePublic ? (
-              <>
-                The{" "}
-                <a
-                  className="underline underline-offset-4 hover:text-fg"
-                  href={SITE.repoUrl}
-                  rel="noopener noreferrer"
-                  target="_blank"
-                >
-                  source is public
-                </a>{" "}
-                under {SITE.license}, so nothing below has to be taken on trust — the code, this
-                page and the app itself all have to agree about what works and what does not.
-              </>
-            ) : (
-              <>
-                The source is not public while it is being built, so the table below is a claim
-                rather than something you can go and check. That is exactly why it names what is
-                missing instead of only what works.
-              </>
-            )}
+            . This table names what is missing, not just what works, because a status page that only
+            lists wins is a marketing page.
           </p>
         </div>
 
@@ -169,24 +181,27 @@ export default function HomePage() {
           <caption className="sr-only">Build status by phase</caption>
           <thead>
             <tr className="border-b border-fg">
-              <th scope="col" className="datum py-2 pr-4 font-medium text-fg-muted uppercase">
+              <th scope="col" className="eyebrow text-fg-faint py-2 pr-4 font-normal">
                 Phase
               </th>
-              <th scope="col" className="datum py-2 pr-4 font-medium text-fg-muted uppercase">
+              <th scope="col" className="eyebrow text-fg-faint py-2 pr-4 font-normal">
                 Capability
               </th>
-              <th scope="col" className="datum py-2 text-right font-medium text-fg-muted uppercase">
+              <th scope="col" className="eyebrow text-fg-faint py-2 text-right font-normal">
                 State
               </th>
             </tr>
           </thead>
           <tbody>
             {status.map((s) => (
-              <tr key={s.label} className="border-b border-border align-baseline">
-                <td className="datum py-4 pr-4 text-fg-muted whitespace-nowrap">{s.phase}</td>
+              <tr
+                key={s.label}
+                className="border-b border-border align-baseline transition-colors hover:bg-bg-elevated"
+              >
+                <td className="datum py-4 pr-4 text-fg-faint whitespace-nowrap">{s.phase}</td>
                 <td className="py-4 pr-4">{s.label}</td>
                 <td className="datum py-4 text-right">
-                  <span className={s.state === "done" ? "text-fg-muted" : "text-accent"}>
+                  <span className={s.state.startsWith("done") ? "text-fg-muted" : "text-accent"}>
                     {s.state}
                   </span>
                 </td>
@@ -194,6 +209,14 @@ export default function HomePage() {
             ))}
           </tbody>
         </table>
+
+        <p className="mt-6 text-sm text-fg-muted">
+          Every limit above is written out in the{" "}
+          <Link className="underline underline-offset-4 hover:text-fg" href="/disclosures">
+            disclosures
+          </Link>
+          , which is the page to read before trusting any of this with something that matters.
+        </p>
       </section>
     </div>
   );

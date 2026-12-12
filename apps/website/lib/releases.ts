@@ -119,3 +119,90 @@ export function formatSize(bytes: number): string {
   if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(0)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
+
+/**
+ * The command line is distributed as an archive rather than an installer, so "download" on
+ * its own is not useful: what someone needs is the two lines that put `myai` on their PATH.
+ * These are built from the published filenames so the version in the command is always the
+ * version that exists, and they live here rather than in the page because a wrong command is
+ * a bug worth a test.
+ *
+ * The release workflow names CLI archives `myai-cli-<version>-<os>-<arch>.<ext>`, which is
+ * what the matching below relies on.
+ */
+export interface CliTarget {
+  id: string;
+  label: string;
+  shell: string;
+  file: DownloadFile | null;
+  install: string | null;
+  note?: string;
+}
+
+/** `~/.local/bin` over `/usr/local/bin`: no sudo, and it is on PATH by default on most setups. */
+const UNIX_DIR = "~/.local/bin";
+
+function findCli(release: ReleaseInfo | null, needle: string): DownloadFile | null {
+  return release?.files.find((f) => f.platform === "cli" && f.fileName.includes(needle)) ?? null;
+}
+
+export function cliTargets(release: ReleaseInfo | null): CliTarget[] {
+  const mac = findCli(release, "macos");
+  const linux = findCli(release, "linux-x64");
+  const win = findCli(release, "windows");
+  const wheel = release?.files.find((f) => f.fileName.endsWith(".whl")) ?? null;
+
+  return [
+    {
+      id: "macos",
+      label: "macOS",
+      shell: "Terminal",
+      file: mac,
+      install: mac
+        ? `mkdir -p ${UNIX_DIR} && curl -fsSL "${mac.url}" | tar -xz -C ${UNIX_DIR} && myai --version`
+        : null,
+      note: "Gatekeeper does not block a command-line binary the way it blocks an app bundle.",
+    },
+    {
+      id: "linux",
+      label: "Linux and ChromeOS",
+      shell: "Terminal",
+      file: linux,
+      install: linux
+        ? `mkdir -p ${UNIX_DIR} && curl -fsSL "${linux.url}" | tar -xz -C ${UNIX_DIR} && myai --version`
+        : null,
+      note: "On a Chromebook, run this inside the Linux development environment.",
+    },
+    {
+      id: "windows",
+      label: "Windows",
+      shell: "PowerShell",
+      file: win,
+      install: win
+        ? [
+            '$dir = "$env:LOCALAPPDATA\Programs\myai"',
+            "New-Item -ItemType Directory -Force $dir | Out-Null",
+            `Invoke-WebRequest "${win.url}" -OutFile "$env:TEMP\myai.zip"`,
+            'Expand-Archive -Force "$env:TEMP\myai.zip" $dir',
+            '& "$dir\myai.exe" --version',
+          ].join("\n")
+        : null,
+      note: "Add that folder to your PATH to call `myai` from any directory.",
+    },
+    {
+      id: "pipx",
+      label: "Already have Python",
+      shell: "Any shell",
+      file: wheel,
+      install: wheel ? `pipx install "${wheel.url}"` : null,
+      note: "Installs the same command from a wheel, managed by pipx rather than by hand.",
+    },
+  ];
+}
+
+/** The checksums file published next to the installers, if there is a release. */
+export function checksumsUrl(release: ReleaseInfo | null): string | null {
+  const base = downloadBase();
+  if (!release || !base) return null;
+  return `${base}/${encodeURIComponent(release.version)}/SHA256SUMS`;
+}

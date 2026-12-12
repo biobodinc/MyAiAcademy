@@ -3,8 +3,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { SITE } from "@/lib/site";
-
 export const metadata: Metadata = {
   title: "Features",
   description:
@@ -193,26 +191,8 @@ export default function FeaturesPage() {
           <Link className="underline underline-offset-4 hover:text-fg" href="/disclosures">
             disclosures
           </Link>{" "}
-          collect those in one place.{" "}
-          {SITE.sourcePublic ? (
-            <>
-              The{" "}
-              <a
-                className="underline underline-offset-4 hover:text-fg"
-                href={SITE.repoUrl}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                source
-              </a>{" "}
-              is public under {SITE.license}, so none of it has to be taken on trust.
-            </>
-          ) : (
-            <>
-              The source is not public while the project is being built, so every line here is
-              something you are taking on trust — which is the reason the limits are printed at all.
-            </>
-          )}
+          collect those in one place. Where something is missing, this page says which part is
+          missing rather than leaving the sentence vague.
         </p>
       </header>
 

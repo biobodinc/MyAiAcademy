@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Biobodinc. Part of MyAI Academy.
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { classifyFile, downloadBase, formatSize, toReleaseInfo } from "../lib/releases";
+import {
+  checksumsUrl,
+  classifyFile,
+  cliTargets,
+  downloadBase,
+  formatSize,
+  toReleaseInfo,
+} from "../lib/releases";
 
 const file = (fileName: string) => ({
   fileName,
@@ -102,5 +109,80 @@ describe("formatSize", () => {
   it("formats", () => {
     expect(formatSize(80 * 1024 ** 2)).toBe("80 MB");
     expect(formatSize(2.5 * 1024 ** 3)).toBe("2.5 GB");
+  });
+});
+
+describe("cliTargets", () => {
+  const base = "https://example.invalid/releases";
+  const release = toReleaseInfo(
+    {
+      version: "0.1.3",
+      publishedAt: "2026-10-01T00:00:00Z",
+      files: [
+        file("myai-cli-0.1.3-macos-arm64.tar.gz"),
+        file("myai-cli-0.1.3-linux-x64.tar.gz"),
+        file("myai-cli-0.1.3-windows-x64.zip"),
+        file("myai_cli-0.1.3-py3-none-any.whl"),
+      ],
+    },
+    base,
+  );
+
+  it("offers one target per system plus the Python route", () => {
+    expect(cliTargets(release).map((t) => t.id)).toEqual(["macos", "linux", "windows", "pipx"]);
+  });
+
+  it("builds an install command against the published archive, not a guessed name", () => {
+    const targets = cliTargets(release);
+    const linux = targets.find((t) => t.id === "linux");
+    expect(linux?.install).toContain(`${base}/0.1.3/myai-cli-0.1.3-linux-x64.tar.gz`);
+    expect(linux?.install).toContain("tar -xz");
+    // No sudo: ~/.local/bin needs none and is on PATH on most setups.
+    expect(linux?.install).not.toContain("sudo");
+  });
+
+  it("gives Windows a PowerShell command and the others a shell one", () => {
+    const targets = cliTargets(release);
+    expect(targets.find((t) => t.id === "windows")?.install).toContain("Expand-Archive");
+    expect(targets.find((t) => t.id === "windows")?.shell).toBe("PowerShell");
+    expect(targets.find((t) => t.id === "macos")?.install).toContain("curl -fsSL");
+  });
+
+  it("matches the macOS archive by name rather than by position", () => {
+    const targets = cliTargets(release);
+    expect(targets.find((t) => t.id === "macos")?.file?.fileName).toContain("macos");
+    expect(targets.find((t) => t.id === "pipx")?.install).toContain(".whl");
+  });
+
+  it("has no command to offer when nothing is published", () => {
+    for (const target of cliTargets(null)) {
+      expect(target.install).toBeNull();
+      expect(target.file).toBeNull();
+    }
+  });
+});
+
+describe("checksumsUrl", () => {
+  // It reads the download host from the environment, so the test sets one rather than
+  // inheriting whatever the shell happens to have — this passed locally and failed in CI.
+  const original = process.env.NEXT_PUBLIC_DOWNLOAD_BASE;
+  beforeEach(() => {
+    process.env.NEXT_PUBLIC_DOWNLOAD_BASE = "https://example.invalid/releases";
+  });
+  afterEach(() => {
+    if (original === undefined) delete process.env.NEXT_PUBLIC_DOWNLOAD_BASE;
+    else process.env.NEXT_PUBLIC_DOWNLOAD_BASE = original;
+  });
+
+  it("sits beside the files of that version", () => {
+    const release = toReleaseInfo(
+      { version: "0.1.3", publishedAt: "", files: [file("a.dmg")] },
+      "https://example.invalid/releases",
+    );
+    expect(checksumsUrl(release)).toBe("https://example.invalid/releases/0.1.3/SHA256SUMS");
+  });
+
+  it("is null with no release", () => {
+    expect(checksumsUrl(null)).toBeNull();
   });
 });
