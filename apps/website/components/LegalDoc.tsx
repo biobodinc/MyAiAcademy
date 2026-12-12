@@ -16,6 +16,16 @@ export function Unset({ children }: { children: ReactNode }) {
   );
 }
 
+/** A contact address, or a visible gap where one has not been set up yet. */
+export function ContactEmail({ address }: { address: string }) {
+  if (!address) return <Unset>contact address not set up yet</Unset>;
+  return (
+    <a className="underline" href={`mailto:${address}`}>
+      {address}
+    </a>
+  );
+}
+
 export interface Clause {
   heading: string;
   body: ReactNode;

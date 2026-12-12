@@ -27,10 +27,16 @@ export const LEGAL = {
   jurisdiction: "",
   courts: "",
 
-  /** Where legal, privacy and security notices are received. */
-  contactEmail: "MyAIcontact@biobod.net",
-  privacyEmail: "MyAIcontact@biobod.net",
-  securityEmail: "MyAIcontact@biobod.net",
+  /**
+   * Where legal, privacy and security notices are received. Blank until an address that
+   * actually receives mail exists: biobod.net is not registered, so MyAIcontact@biobod.net
+   * would have bounced, and a privacy policy that names an unreachable contact fails the
+   * obligation it is there to meet. Blank renders as a visible placeholder, which is at least
+   * honest; a dead address looks fine and is not.
+   */
+  contactEmail: "",
+  privacyEmail: "",
+  securityEmail: "",
 
   /**
    * 13 is the floor set by COPPA in the United States; the EU's GDPR lets member states set

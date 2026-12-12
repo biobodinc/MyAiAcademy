@@ -3,7 +3,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { LegalDoc, type Clause } from "@/components/LegalDoc";
+import { ContactEmail, LegalDoc, type Clause } from "@/components/LegalDoc";
 import { LEGAL } from "@/lib/legal";
 import { SITE } from "@/lib/site";
 
@@ -32,10 +32,7 @@ const clauses: Clause[] = [
         </p>
         <p>
           For privacy questions or to exercise any right below, write to{" "}
-          <a className="underline" href={`mailto:${LEGAL.privacyEmail}`}>
-            {LEGAL.privacyEmail}
-          </a>
-          .
+          <ContactEmail address={LEGAL.privacyEmail} />.
         </p>
       </>
     ),
@@ -199,11 +196,8 @@ const clauses: Clause[] = [
           rights to know, delete, correct and to non-discrimination for exercising them.
         </p>
         <p>
-          Write to{" "}
-          <a className="underline" href={`mailto:${LEGAL.privacyEmail}`}>
-            {LEGAL.privacyEmail}
-          </a>
-          . We will not charge you and will not treat you differently for asking.
+          Write to <ContactEmail address={LEGAL.privacyEmail} />. We will not charge you and will
+          not treat you differently for asking.
         </p>
         <p>
           Separately, and needing no request to us: the desktop application&apos;s Privacy Centre
@@ -222,11 +216,8 @@ const clauses: Clause[] = [
           one, or at least {LEGAL.minimumAgeEea} in the European Economic Area and the United
           Kingdom. We do not knowingly collect personal information from a child below those ages,
           and if we learn that we have, we will delete the account and its records. If you believe a
-          child has created an account, write to{" "}
-          <a className="underline" href={`mailto:${LEGAL.privacyEmail}`}>
-            {LEGAL.privacyEmail}
-          </a>{" "}
-          and we will remove it.
+          child has created an account, write to <ContactEmail address={LEGAL.privacyEmail} /> and
+          we will remove it.
         </p>
         <p>
           The desktop application does not require an account, and a parent installing it for a
@@ -259,10 +250,8 @@ const clauses: Clause[] = [
         <p>
           No system is immune, and promising otherwise would be the least credible sentence in this
           document. If you find a vulnerability, please tell us at{" "}
-          <a className="underline" href={`mailto:${LEGAL.securityEmail}`}>
-            {LEGAL.securityEmail}
-          </a>{" "}
-          rather than publishing it first; we will not pursue you for a good-faith report.
+          <ContactEmail address={LEGAL.securityEmail} /> rather than publishing it first; we will
+          not pursue you for a good-faith report.
         </p>
       </>
     ),

@@ -3,7 +3,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 
-import { LegalDoc, Unset, type Clause } from "@/components/LegalDoc";
+import { ContactEmail, LegalDoc, Unset, type Clause } from "@/components/LegalDoc";
 import { LEGAL } from "@/lib/legal";
 import { SITE } from "@/lib/site";
 
@@ -276,11 +276,7 @@ const clauses: Clause[] = [
           , are the whole agreement between us about {SITE.name}.
         </p>
         <p>
-          Questions:{" "}
-          <a className="underline" href={`mailto:${LEGAL.contactEmail}`}>
-            {LEGAL.contactEmail}
-          </a>
-          .
+          Questions: <ContactEmail address={LEGAL.contactEmail} />.
         </p>
       </>
     ),
