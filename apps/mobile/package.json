@@ -31,14 +31,14 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/node": "^26.6.2",
+    "@types/node": "^26.6.11",
     "@types/react": "^19.2.0",
-    "eslint": "^10.11.0",
+    "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.0.0",
     "selfsigned": "^5.5.0",
-    "typescript": "~6.0.3",
-    "typescript-eslint": "^8.70.1",
-    "vitest": "^5.0.1"
+    "typescript": "~7.0.2",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
   },
   "author": "Biobodinc (https://github.com/biobodinc)",
   "license": "Apache-2.0",
