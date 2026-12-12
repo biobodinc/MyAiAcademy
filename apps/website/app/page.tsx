@@ -140,9 +140,9 @@ export default function HomePage() {
             >
               {SITE.author}
             </a>
-            . The source is not public while it is being built, so the table below is a claim
-            rather than something you can go and check. That is exactly why it names what is
-            missing instead of only what works.
+            . The source is not public while it is being built, so the table below is a claim rather
+            than something you can go and check. That is exactly why it names what is missing
+            instead of only what works.
           </p>
         </div>
 

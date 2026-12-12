@@ -17,8 +17,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": ["vite/client", "vitest/importMeta"],
-    "paths": { "@/*": ["./src/*"] },
-    "baseUrl": "."
+    "paths": { "@/*": ["./src/*"] }
   },
   "include": ["src"]
 }
