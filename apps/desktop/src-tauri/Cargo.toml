@@ -27,6 +27,17 @@ serde_json = "1"
 log = "0.4"
 thiserror = "2"
 tokio = { version = "1", features = ["time"] }
+# Native message boxes that work with no webview and before the event loop runs,
+# which is exactly when we need to say that the webview would not start.
+# Same spec as tauri-plugin-dialog's own, so this adds no new build weight.
+rfd = { version = "0.16", default-features = false, features = [
+    "common-controls-v6",
+    "gtk3",
+] }
+
+# Desktop only: the plugin has no mobile build. Registered first in `run`, as it must be.
+[target.'cfg(any(target_os = "macos", windows, target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "2"
 
 [profile.release]
 codegen-units = 1

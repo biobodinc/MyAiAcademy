@@ -30,10 +30,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from myai_core.db import models
+from myai_core.db.types import is_timestamp_column
 from myai_core.sync.changes import identity
 from myai_core.sync.registry import BY_NAME, SYNCED, SyncedEntity
 
@@ -108,10 +109,10 @@ def _parse_time(text: str) -> datetime | None:
 def _as_utc(value: Any) -> Any:
     """Make a timestamp comparable however it arrived.
 
-    SQLite has no timezone type: a column declared ``DateTime(timezone=True)`` is written
-    with an offset and read back *without* one. So a time loaded from the table is naive
-    while the same time parsed from a peer's JSON is aware, and comparing them raises —
-    or, worse, would count as a difference and manufacture a conflict on every sync. Both
+    :class:`~myai_core.db.types.UTCDateTime` makes everything from our own tables aware,
+    but a value can also arrive from a peer's JSON, from an older row written before that
+    type existed, or from a raw SQL read. Comparing a naive time with an aware one raises
+    — or, worse, counts as a difference and manufactures a conflict on every sync. Both
     sides are UTC; this says so.
     """
     if isinstance(value, datetime) and value.tzinfo is None:
@@ -124,7 +125,7 @@ def _decode(entity: SyncedEntity, name: str, value: Any) -> Any:
     column = entity.model.__table__.columns.get(name)
     if column is None or value is None:
         return value
-    if isinstance(column.type, DateTime) and isinstance(value, str):
+    if is_timestamp_column(column) and isinstance(value, str):
         return _parse_time(value)
     return value
 

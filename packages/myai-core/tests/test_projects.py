@@ -215,16 +215,18 @@ def test_a_name_of_only_spaces_is_a_bad_request_not_a_crash(api):
     """It was a 500. `min_length=1` is satisfied by "   ", and the service strips first.
 
     `PATCH` already translated the service's refusal; `POST` did not, so the same typo
-    produced a validation message when renaming and a server error when creating.
+    produced a validation message when renaming and a server error when creating. Both
+    are now caught by the shared text rule before the service is reached, so both are a
+    422 alongside every other malformed field, rather than two different answers to one
+    mistake. The service still refuses a blank name on its own account.
     """
     created = api.post("/api/projects", json={"name": "   "})
 
-    assert created.status_code == 400
-    assert "needs a name" in created.json()["detail"]
+    assert created.status_code == 422
+    assert "visible character" in created.text
 
     project_id = api.post("/api/projects", json={"name": "Kitchen"}).json()["id"]
-    assert api.patch(f"/api/projects/{project_id}", json={"name": "   "}).status_code == 400
-    # Empty is caught a step earlier, by the schema, and that is still a 422.
+    assert api.patch(f"/api/projects/{project_id}", json={"name": "   "}).status_code == 422
     assert api.post("/api/projects", json={"name": ""}).status_code == 422
 
 

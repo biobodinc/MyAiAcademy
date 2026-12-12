@@ -42,6 +42,7 @@ from myai_core.security.devices import (
 )
 from myai_core.security.host_certificate import HostCertificate, load_or_create, local_addresses
 from myai_core.security.storage_checks import SecretStorageReport, check_secret_storage
+from myai_core.text import CleanLine
 
 router = APIRouter(prefix="/security", tags=["security"])
 
@@ -125,14 +126,14 @@ class SecurityOverview(ApiModel):
 
 
 class RegisterClient(ApiModel):
-    name: str = Field(min_length=1, max_length=120)
+    name: CleanLine = Field(min_length=1, max_length=120)
     capabilities: list[str] = Field(default_factory=list)
     kind: str = Field(default="integration", description=f"One of: {', '.join(DEVICE_KINDS)}")
 
 
 class PairRequest(ApiModel):
     code: str = Field(min_length=4, max_length=32)
-    name: str = Field(min_length=1, max_length=120)
+    name: CleanLine = Field(min_length=1, max_length=120)
     kind: str = Field(default="cli")
 
 

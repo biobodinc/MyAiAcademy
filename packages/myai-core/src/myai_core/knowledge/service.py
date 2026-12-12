@@ -15,6 +15,7 @@ from myai_core.db.models import Chunk, Document
 from myai_core.knowledge.chunking import chunk_text
 from myai_core.knowledge.extract import UnsupportedDocumentError, extract_text, media_type_for
 from myai_core.schemas import ApiModel
+from myai_core.text import CleanLine
 
 
 class DocumentRead(ApiModel):
@@ -34,11 +35,11 @@ class DocumentRead(ApiModel):
 
 class DocumentAddPath(ApiModel):
     path: str = Field(min_length=1)
-    title: str | None = Field(default=None, max_length=255)
+    title: CleanLine | None = Field(default=None, max_length=255)
 
 
 class DocumentAddText(ApiModel):
-    title: str = Field(min_length=1, max_length=255)
+    title: CleanLine = Field(min_length=1, max_length=255)
     text: str = Field(min_length=1, max_length=4_000_000)
 
 

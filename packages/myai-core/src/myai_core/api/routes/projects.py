@@ -25,6 +25,7 @@ from myai_core.projects.service import (
     ProjectService,
 )
 from myai_core.schemas import ApiModel
+from myai_core.text import CleanLine
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -46,12 +47,12 @@ class ProjectContentsRead(ApiModel):
 
 
 class ProjectCreate(ApiModel):
-    name: str = Field(min_length=1, max_length=200)
+    name: CleanLine = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=2000)
 
 
 class ProjectUpdate(ApiModel):
-    name: str | None = Field(default=None, min_length=1, max_length=200)
+    name: CleanLine | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
 
 

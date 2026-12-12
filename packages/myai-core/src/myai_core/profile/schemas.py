@@ -7,6 +7,7 @@ from datetime import datetime
 from pydantic import ConfigDict, Field, field_validator
 
 from myai_core.schemas import ApiModel
+from myai_core.text import CleanLine, CleanLineOrEmpty
 
 _MAX_LIST_ITEMS = 20
 _MAX_ITEM_LEN = 80
@@ -22,12 +23,12 @@ def _clean_list(values: list[str]) -> list[str]:
 
 
 class ProfileCreate(ApiModel):
-    name: str = Field(min_length=1, max_length=64, examples=["Nova"])
+    name: CleanLine = Field(min_length=1, max_length=64, examples=["Nova"])
     personality: str = Field(default="", max_length=500, examples=["Helpful, curious, concise"])
     communication_style: str = Field(default="", max_length=500)
     goals: list[str] = Field(default_factory=list)
     interests: list[str] = Field(default_factory=list)
-    owner_name: str = Field(default="", max_length=128)
+    owner_name: CleanLineOrEmpty = Field(default="", max_length=128)
 
     @field_validator("name", "owner_name", "personality", "communication_style")
     @classmethod
@@ -45,12 +46,12 @@ class ProfileUpdate(ApiModel):
     optimistic concurrency so a stale client (or, later, a stale device) cannot
     silently overwrite newer changes (spec §72)."""
 
-    name: str | None = Field(default=None, min_length=1, max_length=64)
+    name: CleanLine | None = Field(default=None, min_length=1, max_length=64)
     personality: str | None = Field(default=None, max_length=500)
     communication_style: str | None = Field(default=None, max_length=500)
     goals: list[str] | None = None
     interests: list[str] | None = None
-    owner_name: str | None = Field(default=None, max_length=128)
+    owner_name: CleanLineOrEmpty | None = Field(default=None, max_length=128)
     expected_version: int | None = Field(default=None, ge=1)
 
     @field_validator("goals", "interests")

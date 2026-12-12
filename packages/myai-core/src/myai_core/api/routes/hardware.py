@@ -81,6 +81,10 @@ async def run_hardware_benchmark(
         backend = state.runtime.provider.backend_name()
         return state.runtime.generate, prepared.model_id, backend
 
+    # The benchmark loads a model and times it, which takes tens of seconds. Hand the
+    # pooled connection back first: holding one across work this slow is what starves
+    # the pool and freezes every other request.
+    session.commit()
     result = await run_in_threadpool(
         run_benchmark, inference=inference if include_inference else None
     )

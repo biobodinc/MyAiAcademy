@@ -37,6 +37,7 @@ from myai_core.sync import (
     identity,
     peer_for,
 )
+from myai_core.text import CleanLineOrEmpty
 
 router = APIRouter(prefix="/sync", tags=["sync"])
 
@@ -94,7 +95,7 @@ class ChangeBatch(ApiModel):
 
 class PushRequest(ApiModel):
     install_id: str = Field(min_length=1, max_length=64, description="Who these changes are from.")
-    name: str = Field(default="", max_length=120)
+    name: CleanLineOrEmpty = Field(default="", max_length=120)
     changes: list[dict[str, Any]] = Field(default_factory=list)
 
 

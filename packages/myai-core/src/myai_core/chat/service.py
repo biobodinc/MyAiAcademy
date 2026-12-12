@@ -23,6 +23,7 @@ from myai_core.models.provider import ChatMessage, GenerationChunk, GenerationOp
 from myai_core.schemas import ApiModel
 from myai_core.skills.learning import SkillLearningService
 from myai_core.storage import StorageManager
+from myai_core.text import CleanLine, CleanText
 
 HISTORY_CHAR_BUDGET = 12_000
 RETRIEVAL_TOP_K = 4
@@ -52,14 +53,14 @@ class MessageRead(ApiModel):
 
 
 class SendMessage(ApiModel):
-    content: str = Field(min_length=1, max_length=20_000)
+    content: CleanText = Field(min_length=1, max_length=20_000)
     options: GenerationOptions | None = Field(
         default=None, description="Omit to use the generation defaults from preferences."
     )
 
 
 class ConversationUpdate(ApiModel):
-    title: str = Field(min_length=1, max_length=200)
+    title: CleanLine = Field(min_length=1, max_length=200)
 
     @field_validator("title")
     @classmethod
@@ -221,6 +222,15 @@ class ChatService:
                 "conversation_title": conversation.title,
             },
         )
+
+        # Generation takes seconds to minutes, and FastAPI tears a request's
+        # dependencies down only once the response has been fully sent, so without this
+        # the session would keep a pooled connection for the whole reply. A handful of
+        # concurrent replies then starve every other request, which looks to the person
+        # like the whole app freezing. Committing here ends the read transaction opened
+        # by ``build_messages`` and hands the connection back; the ``finally`` block
+        # below takes one again for the moment it needs to write the reply.
+        self._session.commit()
 
         started = time.monotonic()
         buffer: list[str] = []

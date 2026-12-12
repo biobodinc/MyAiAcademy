@@ -8,7 +8,10 @@ import { HashRouter } from "react-router";
 import { App } from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import "./index.css";
+import { guardAgainstDroppedFiles } from "./lib/dropGuard";
 import { queryClient } from "./lib/query";
+
+guardAgainstDroppedFiles();
 
 const container = document.getElementById("root");
 if (!container) throw new Error("#root missing from index.html");

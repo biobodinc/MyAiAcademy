@@ -36,6 +36,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from myai_core.db import models
+from myai_core.db.types import is_timestamp_column
 from myai_core.hardware.models import HardwareReport
 from myai_core.portable.package import Manifest, OpenPackage
 
@@ -273,15 +274,13 @@ def _mark_unindexed_documents(session: Session, package: OpenPackage) -> int:
 
 def _coerce(model: type[Any], row: dict[str, Any]) -> dict[str, Any]:
     """Turn JSON back into column values, dropping anything this version does not have."""
-    from sqlalchemy import DateTime
-
     columns = model.__table__.columns
     values: dict[str, Any] = {}
     for name, value in row.items():
         column = columns.get(name)
         if column is None:
             continue  # written by a newer version than this one; ignored rather than fatal
-        if isinstance(column.type, DateTime) and isinstance(value, str):
+        if is_timestamp_column(column) and isinstance(value, str):
             try:
                 parsed = datetime.fromisoformat(value)
             except ValueError:

@@ -26,12 +26,13 @@ from myai_core.commands.dispatcher import execute
 from myai_core.commands.parser import is_command
 from myai_core.models.provider import GenerationOptions, ProviderError
 from myai_core.models.service import ModelService
+from myai_core.text import CleanLine
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
 
 class ConversationCreate(BaseModel):
-    title: str | None = Field(default=None, max_length=200)
+    title: CleanLine | None = Field(default=None, max_length=200)
 
 
 def _chat(session: SessionDep, profile: ProfileDep) -> ChatService:
@@ -135,6 +136,13 @@ async def send_message(
             cancel=cancel,
         ):
             yield _sse(event.kind, event.payload)
+
+    # Everything above has finished reading. Hand the pooled connection back before the
+    # stream starts: ``events`` waits on the runtime lock to load the model, which with
+    # several replies in flight means minutes, and FastAPI keeps this request's
+    # dependencies alive until the response has been fully sent. ``chat.send`` takes a
+    # connection again when it needs one.
+    session.commit()
 
     return StreamingResponse(
         stream_with_cancel(events, thread_name="myai-chat-stream"),

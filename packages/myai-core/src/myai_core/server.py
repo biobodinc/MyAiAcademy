@@ -22,7 +22,11 @@ from myai_core import __version__
 from myai_core.api.app import create_app
 from myai_core.config import CoreSettings
 from myai_core.paths import AppPaths, resolve_app_paths
+from myai_core.single_instance import AlreadyRunningError, DataDirectoryLock
 from myai_core.skills.sandbox import SANDBOX_FLAG, harness_main
+
+EXIT_ALREADY_RUNNING = 3
+"""Exit code the shell can tell apart from a crash."""
 
 log = logging.getLogger("myai_core.server")
 
@@ -113,6 +117,19 @@ def main(argv: list[str] | None = None) -> None:
         stream=sys.stderr,
     )
 
+    # Claim the data directory before anything is written to it. A second service on the
+    # same folder shares its database, its Knowledge index and its storage root, and
+    # rewrites the discovery file so the app talks to the newcomer while the first copy
+    # keeps running, unseen, on the port the app has just stopped using.
+    lock = DataDirectoryLock(paths.data_dir)
+    try:
+        lock.acquire()
+    except AlreadyRunningError as error:
+        # basicConfig above already points logging at stderr, which is where the shell
+        # reads the service's output from, so logging it is enough to be seen.
+        log.error("%s", error)
+        raise SystemExit(EXIT_ALREADY_RUNNING) from error
+
     port = choose_port(settings.host, settings.port)
     app = create_app(settings, paths)
     write_discovery_file(paths, settings.host, port)
@@ -142,6 +159,7 @@ def main(argv: list[str] | None = None) -> None:
         server.run()
     finally:
         remove_discovery_file(paths)
+        lock.release()
 
 
 class _Startable(Protocol):

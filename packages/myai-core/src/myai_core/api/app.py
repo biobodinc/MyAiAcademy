@@ -10,8 +10,11 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Depends, FastAPI, Request, Response
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 
 from myai_core import __version__
@@ -58,6 +61,12 @@ from myai_core.status.service import InternetMonitor, StatusService
 from myai_core.sync import install_change_tracking
 
 log = logging.getLogger(__name__)
+
+
+def _encodable(value: str) -> str:
+    """Make a string safe to put in a JSON response, whatever a client sent us."""
+    return value.encode("utf-8", "replace").decode("utf-8")
+
 
 API_PREFIX = "/api"
 
@@ -179,6 +188,21 @@ def create_app(
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
+
+    @app.exception_handler(RequestValidationError)
+    async def _validation_error(_request: Request, error: RequestValidationError) -> Response:
+        """Answer a bad request without choking on what made it bad.
+
+        FastAPI's own handler echoes the offending value back under ``input``. That is
+        helpful right up until the value is the reason it cannot be encoded: a lone
+        surrogate was refused correctly by the field rule, and then the 422 explaining
+        the refusal failed to render and became a 500. The text rule is what rejects
+        the value; this is what makes sure the person is told so.
+        """
+        return JSONResponse(
+            status_code=422,  # not `status.HTTP_*`: `status` here is the routes module
+            content=jsonable_encoder({"detail": error.errors()}, custom_encoder={str: _encodable}),
+        )
 
     protected = APIRouter(prefix=API_PREFIX, dependencies=[Depends(require_local_auth)])
     for module, read, write in ROUTER_SCOPES:

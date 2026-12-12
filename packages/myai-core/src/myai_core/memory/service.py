@@ -12,6 +12,7 @@ from ulid import ULID
 
 from myai_core.db.models import Memory
 from myai_core.schemas import ApiModel
+from myai_core.text import CleanText
 
 MAX_MEMORIES_IN_PROMPT = 40
 MAX_MEMORY_CHARS = 1000
@@ -25,12 +26,12 @@ class MemoryCategory(StrEnum):
 
 
 class MemoryCreate(ApiModel):
-    content: str = Field(min_length=1, max_length=MAX_MEMORY_CHARS)
+    content: CleanText = Field(min_length=1, max_length=MAX_MEMORY_CHARS)
     category: MemoryCategory = MemoryCategory.FACT
 
 
 class MemoryUpdate(ApiModel):
-    content: str | None = Field(default=None, min_length=1, max_length=MAX_MEMORY_CHARS)
+    content: CleanText | None = Field(default=None, min_length=1, max_length=MAX_MEMORY_CHARS)
     category: MemoryCategory | None = None
     expected_version: int | None = Field(default=None, ge=1)
 

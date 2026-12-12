@@ -66,7 +66,11 @@ jobs:
       matrix:
         # Gated rather than conditional per entry: a matrix cannot skip one of its own
         # combinations, and a permanently failing ARM64 leg would make every release red.
-        include: ${{ fromJSON(vars.LINUX_ARM64 == 'true' && '[{"name":"windows-x64","os":"windows-latest","triple":"x86_64-pc-windows-msvc"},{"name":"macos-arm64","os":"macos-latest","triple":"aarch64-apple-darwin"},{"name":"macos-x64","os":"macos-13","triple":"x86_64-apple-darwin"},{"name":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu"},{"name":"linux-arm64","os":"ubuntu-22.04-arm","triple":"aarch64-unknown-linux-gnu"}]' || '[{"name":"windows-x64","os":"windows-latest","triple":"x86_64-pc-windows-msvc"},{"name":"macos-arm64","os":"macos-latest","triple":"aarch64-apple-darwin"},{"name":"macos-x64","os":"macos-13","triple":"x86_64-apple-darwin"},{"name":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu"}]') }}
+        #
+        # macos-15-intel is the Intel macOS runner; macos-13 was retired on 2025-12-04 and
+        # the Intel leg had been failing to start ever since. GitHub has said Intel macOS
+        # runners go away in 2027, after which this leg drops and we ship arm64 only.
+        include: ${{ fromJSON(vars.LINUX_ARM64 == 'true' && '[{"name":"windows-x64","os":"windows-latest","triple":"x86_64-pc-windows-msvc"},{"name":"macos-arm64","os":"macos-latest","triple":"aarch64-apple-darwin"},{"name":"macos-x64","os":"macos-15-intel","triple":"x86_64-apple-darwin"},{"name":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu"},{"name":"linux-arm64","os":"ubuntu-22.04-arm","triple":"aarch64-unknown-linux-gnu"}]' || '[{"name":"windows-x64","os":"windows-latest","triple":"x86_64-pc-windows-msvc"},{"name":"macos-arm64","os":"macos-latest","triple":"aarch64-apple-darwin"},{"name":"macos-x64","os":"macos-15-intel","triple":"x86_64-apple-darwin"},{"name":"linux-x64","os":"ubuntu-22.04","triple":"x86_64-unknown-linux-gnu"}]') }}
     steps:
       - uses: actions/checkout@v4
       - name: Tauri Linux prerequisites
