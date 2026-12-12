@@ -54,6 +54,22 @@ class VerifyEmailRequest(ApiModel):
     token: str = Field(min_length=1, max_length=512)
 
 
+class ForgotPasswordRequest(ApiModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(ApiModel):
+    """A reset link and the password it is being spent on.
+
+    No current password, obviously — not having it is the reason someone is here. The link
+    is the credential, which is why it is single use, short lived, and why redeeming one
+    ends every session the account has.
+    """
+
+    token: str = Field(min_length=1, max_length=512)
+    new_password: str = Password
+
+
 class RedeemPairingRequest(ApiModel):
     code: str = Field(min_length=8, max_length=8, pattern=r"^\d{8}$")
     device_id: str = Field(min_length=1, max_length=255)

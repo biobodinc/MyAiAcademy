@@ -44,12 +44,17 @@ export function SignInForm() {
       />
       {error ? <Notice kind="error">{error}</Notice> : null}
       <SubmitButton busy={busy}>Sign in</SubmitButton>
-      <p className="text-sm text-fg-muted">
-        No account yet?{" "}
-        <Link href="/sign-up" className="text-accent underline underline-offset-4">
-          Create one
+      <div className="flex flex-wrap justify-between gap-x-6 gap-y-2 text-sm text-fg-muted">
+        <p>
+          No account yet?{" "}
+          <Link href="/sign-up" className="text-accent underline underline-offset-4">
+            Create one
+          </Link>
+        </p>
+        <Link href="/forgot-password" className="underline underline-offset-4 hover:text-fg">
+          Forgot your password?
         </Link>
-      </p>
+      </div>
     </form>
   );
 }

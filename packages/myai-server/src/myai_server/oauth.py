@@ -105,6 +105,17 @@ def providers() -> dict[str, Provider]:
     }
 
 
+PROVIDER_LABELS = {"google": "Google", "apple": "Apple", "facebook": "Facebook"}
+"""How each provider is named to a person. Here rather than in the route that lists them,
+because the mail telling someone their account has no password has to name the provider too,
+and two copies of this map would eventually disagree."""
+
+
+def provider_label(name: str | None) -> str:
+    """A provider's name for a person, with a fallback for one we no longer know about."""
+    return PROVIDER_LABELS.get(name or "", "that provider")
+
+
 def configured_providers() -> dict[str, Provider]:
     return {name: p for name, p in providers().items() if p.configured}
 

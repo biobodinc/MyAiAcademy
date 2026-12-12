@@ -27,12 +27,24 @@ from myai_server.models import (
     EmailVerification,
     OAuthFlow,
     PairingCode,
+    PasswordReset,
     Session,
 )
 
 WEB_SESSION_DAYS = 30
 DEVICE_SESSION_DAYS = 365
 EMAIL_VERIFICATION_HOURS = 24
+
+# A reset link is a password in waiting, so it lives a fraction as long as a verification
+# link: long enough to find the mail and read it on another device, not long enough to still
+# be sitting in an inbox someone else gets to next month.
+PASSWORD_RESET_MINUTES = 60
+
+# How long one account has to wait before a second reset mail can be sent. Without this the
+# endpoint is a mail cannon pointed at any address someone knows, and the cost of being on
+# the receiving end is paid by a person who did nothing. Short enough that a genuine "it did
+# not arrive, send it again" is not an obstacle.
+PASSWORD_RESET_RESEND_SECONDS = 60
 
 # Wrong guesses a live pairing code tolerates before it stops working. Ten leaves room for
 # someone mistyping a code off their own screen, and leaves an attacker needing to be lucky
@@ -275,6 +287,83 @@ class AccountService:
         row.used_at = datetime.now(UTC)
         account.email_verified_at = datetime.now(UTC)
         self._log_event(account.account_id, "email_verified")
+        self.session.flush()
+        return account
+
+    # --- password resets ----------------------------------------------------------------
+
+    def create_password_reset(self, account_id: str, email: str) -> str | None:
+        """Issue a reset link token, or None if one was issued too recently.
+
+        None is a throttle, not a failure, and the caller must not tell them apart in its
+        response: whether a reset is already in flight for an address is itself something an
+        attacker would like to learn.
+        """
+        cutoff = datetime.now(UTC) - timedelta(seconds=PASSWORD_RESET_RESEND_SECONDS)
+        recent = (
+            self.session.query(PasswordReset)
+            .filter_by(account_id=account_id, used_at=None)
+            .order_by(PasswordReset.created_at.desc())
+            .first()
+        )
+        if recent is not None and _aware(recent.created_at) > cutoff:
+            return None
+
+        token, token_hash = tokens.new_token()
+        self.session.add(
+            PasswordReset(
+                token_hash=token_hash,
+                account_id=account_id,
+                email=email,
+                expires_at=datetime.now(UTC) + timedelta(minutes=PASSWORD_RESET_MINUTES),
+            )
+        )
+        self._log_event(account_id, "password_reset_requested")
+        self.session.flush()
+        return token
+
+    def reset_password(self, token: str, new_password: str) -> Account | None:
+        """Redeem a reset link and set the new password. Single use, and it expires.
+
+        Three things happen besides the password changing, and each is the point rather than
+        a bonus. Every other outstanding reset for the account is spent, so a second link
+        sitting in the same inbox is not a second chance for whoever else can read it. Every
+        session is revoked, because someone resets a password precisely when they think a
+        session is not theirs. And the address is marked confirmed if it was not already —
+        following a link sent to it is the same proof the verification mail asks for, and
+        pretending otherwise would mean telling someone who just read our mail that we are
+        not sure they can read our mail.
+        """
+        row = (
+            self.session.query(PasswordReset).filter_by(token_hash=tokens.hash_token(token)).first()
+        )
+        if row is None or row.used_at is not None:
+            return None
+        if datetime.now(UTC) > _aware(row.expires_at):
+            self._log_event(row.account_id, "password_reset_expired")
+            return None
+
+        account = self.get_account(row.account_id)
+        if account is None or account.email != row.email:
+            # The address moved on after the link was sent; proving the old one proves nothing.
+            return None
+
+        now = datetime.now(UTC)
+        account.password_hash = passwords.hash_password(new_password)
+        # `.all()` rather than iterating the result directly: the loop writes to the rows it
+        # is walking, and a materialised list cannot be re-executed under autoflush halfway
+        # through.
+        outstanding = (
+            self.session.query(PasswordReset)
+            .filter_by(account_id=account.account_id, used_at=None)
+            .all()
+        )
+        for spent in outstanding:
+            spent.used_at = now
+        if account.email_verified_at is None:
+            account.email_verified_at = now
+        self.revoke_all_sessions(account.account_id)
+        self._log_event(account.account_id, "password_reset")
         self.session.flush()
         return account
 

@@ -19,6 +19,16 @@
 
 const TOKEN_KEY = "myai.session";
 
+/**
+ * The server's `MIN_PASSWORD_LENGTH`, repeated here because the browser cannot read it.
+ *
+ * One copy, imported by every form that collects a password. The server is still the
+ * authority — it answers 422 on its own account — but a field that lets someone type eight
+ * characters and then reports a validation error from an API is a worse way to learn the rule
+ * than a hint under the box.
+ */
+export const MIN_PASSWORD_LENGTH = 10;
+
 export const ACCOUNT_API = (process.env.NEXT_PUBLIC_ACCOUNT_API ?? "").trim().replace(/\/$/, "");
 
 export function accountsAvailable(): boolean {
@@ -159,6 +169,24 @@ export const api = {
     request<AuthResult>("/api/accounts/sign-in", {
       method: "POST",
       body: JSON.stringify({ email, password }),
+    }),
+
+  /**
+   * Ask for a reset link. Succeeds whether or not the address has an account — the server
+   * deliberately answers the same either way, so the `detail` it returns is the only thing
+   * worth showing and the page must not add a guess of its own on top of it.
+   */
+  forgotPassword: (email: string) =>
+    request<{ detail: string }>("/api/accounts/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+
+  /** Spend a reset link. Comes back signed in, every earlier session revoked. */
+  resetPassword: (token: string, new_password: string) =>
+    request<AuthResult>("/api/accounts/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token, new_password }),
     }),
 
   signOut: (token: string) =>

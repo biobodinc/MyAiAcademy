@@ -7,9 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Field, Notice, SubmitButton } from "@/components/Form";
-import { ApiError, api, storeToken } from "@/lib/account";
-
-const MIN_PASSWORD = 10;
+import { ApiError, MIN_PASSWORD_LENGTH, api, storeToken } from "@/lib/account";
 
 export function SignUpForm() {
   const router = useRouter();
@@ -42,9 +40,9 @@ export function SignUpForm() {
         name="password"
         type="password"
         autoComplete="new-password"
-        minLength={MIN_PASSWORD}
+        minLength={MIN_PASSWORD_LENGTH}
         required
-        hint={`At least ${MIN_PASSWORD} characters. Length is the only rule — a phrase you can remember beats a short tangle you cannot.`}
+        hint={`At least ${MIN_PASSWORD_LENGTH} characters. Length is the only rule — a phrase you can remember beats a short tangle you cannot.`}
       />
       {error ? <Notice kind="error">{error}</Notice> : null}
       <SubmitButton busy={busy}>Create account</SubmitButton>

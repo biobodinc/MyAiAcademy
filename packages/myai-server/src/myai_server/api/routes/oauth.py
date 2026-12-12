@@ -36,15 +36,13 @@ class HandoffRequest(ApiModel):
     handoff: str
 
 
-LABELS = {"google": "Google", "apple": "Apple", "facebook": "Facebook"}
-
-
 def _provider_or_404(name: str) -> oauth.Provider:
     provider = oauth.configured_providers().get(name)
     if provider is None:
+        label = oauth.PROVIDER_LABELS.get(name, name)
         raise HTTPException(
             status.HTTP_404_NOT_FOUND,
-            f"Signing in with {LABELS.get(name, name)} is not set up on this server.",
+            f"Signing in with {label} is not set up on this server.",
         )
     return provider
 
@@ -67,7 +65,7 @@ def _back_to_site(state: StateDep, **params: str) -> RedirectResponse:
 def list_providers() -> list[ProviderRead]:
     """Which providers this server can actually use, so the website offers only those."""
     return [
-        ProviderRead(name=name, label=LABELS.get(name, name.title()))
+        ProviderRead(name=name, label=oauth.PROVIDER_LABELS.get(name, name.title()))
         for name in oauth.configured_providers()
     ]
 

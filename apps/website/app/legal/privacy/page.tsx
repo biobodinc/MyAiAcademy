@@ -89,8 +89,13 @@ const clauses: Clause[] = [
             token itself;
           </li>
           <li>
-            a security log of account events — signing in, adding or revoking a device, changing a
-            password — recording the event, the device, the time, and the{" "}
+            a hash of each password-reset link we have sent, the address it was sent to, when it
+            expires and whether it has been used — so a link can be spent exactly once, again
+            without us holding the link itself;
+          </li>
+          <li>
+            a security log of account events — signing in, adding or revoking a device, changing or
+            resetting a password — recording the event, the device, the time, and the{" "}
             <strong className="text-fg">IP address and browser user-agent</strong> the request came
             from.
           </li>
@@ -157,10 +162,11 @@ const clauses: Clause[] = [
             case that provider knows you signed in here;
           </li>
           <li>
-            an email provider, when one is configured, to send a confirmation link. At the time of
-            writing none is: the server has no mail provider wired up and writes confirmation links
-            to its own log instead, which is why sign-up tells you so rather than claiming to have
-            sent mail.
+            <strong className="text-fg">Resend</strong>, the email provider, to deliver the two
+            messages this service sends: a link to confirm your address, and a link to reset your
+            password if you ask for one. It sees the address and the message. Where no provider is
+            configured on a given deployment, the server writes those links to its own log instead
+            of sending them, and says so in the response rather than claiming to have sent mail.
           </li>
         </ul>
         <p>
@@ -176,10 +182,23 @@ const clauses: Clause[] = [
     body: (
       <>
         <p>
-          Account records are kept until you delete the account, after which they are removed.
-          Pairing codes expire within minutes and are deleted after they expire or are used. Session
-          records are deleted when you sign out or when they expire. Security log entries are kept
-          while the account exists, because their value is historical.
+          Everything above is kept for as long as the account exists. Ask us to delete it and the
+          account goes, and every record linked to it goes with it — devices, sessions, pairing
+          codes, reset links and the security log.
+        </p>
+        <p>
+          Short-lived records stop working at their expiry rather than vanishing at it. A pairing
+          code, a confirmation link and a reset link each become unusable once spent or expired, and
+          the row recording that stays in the database as a spent record. A session you sign out of
+          is marked revoked and stops authorising anything; its row also stays. This is worth
+          stating plainly because the alternative wording — that they are deleted — would be a
+          tidier claim than the truth: nothing here is on a timer that removes it, and the only
+          thing that actually removes a record is deleting the account.
+        </p>
+        <p>
+          Those spent rows hold a hash and a timestamp. Neither the link nor the session token it
+          came from can be recovered from one, which is why leaving them in place costs you little —
+          but it is still more than nothing, and saying so is better than rounding it down.
         </p>
       </>
     ),

@@ -62,6 +62,10 @@ class Account(Base):
         "EmailVerification", back_populates="account", cascade="all, delete-orphan"
     )
 
+    password_resets: Mapped[list["PasswordReset"]] = relationship(
+        "PasswordReset", back_populates="account", cascade="all, delete-orphan"
+    )
+
 
 class Device(Base):
     """A device linked to an account."""
@@ -217,6 +221,43 @@ class EmailVerification(Base):
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     account: Mapped["Account"] = relationship("Account", back_populates="email_verifications")
+
+
+class PasswordReset(Base):
+    """A single-use link that lets someone who has lost their password set a new one.
+
+    A separate table from `email_verifications` despite the identical shape, because the two
+    tokens are not interchangeable and must never be: a verification link proves an inbox, a
+    reset link *replaces a credential*. One table with a `purpose` column would make the
+    difference a value rather than a type, and the failure mode of getting that wrong is that
+    a confirmation link emailed to a brand-new account can be redeemed to take over an
+    existing one.
+
+    `email` records the address the link was sent to, so that a reset issued for an address
+    that has since been changed proves nothing and is refused.
+    """
+
+    __tablename__ = "password_resets"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+    account_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("accounts.account_id"), nullable=False, index=True
+    )
+
+    email: Mapped[str] = mapped_column(String(255), nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC), index=True
+    )
+    """Indexed because the throttle reads the most recent one for an account on every
+    request to the forgot-password endpoint."""
+
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    account: Mapped["Account"] = relationship("Account", back_populates="password_resets")
 
 
 class OAuthFlow(Base):

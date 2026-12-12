@@ -9,6 +9,25 @@
  * while it is false they say they are a draft that no lawyer has read, which is the truthful
  * state of any document generated rather than advised.
  */
+
+/**
+ * Where the publisher actually lives. Governing law is derived from this rather than written
+ * out, because the two clauses that use it have to agree and because the honest answer
+ * changes shape depending on how much is known.
+ *
+ * The country is known. The state is not, and that distinction is real rather than
+ * pedantic: in the United States the law of contract is state law, not federal law, so
+ * "the laws of the United States" names no body of rules that could decide a contract
+ * dispute. Naming the wrong state would be worse — a forum with no connection to either
+ * party is the kind of clause a court disregards — so until the real one is known the
+ * clause points at the federal and state courts of the publisher's residence without
+ * asserting which state that is. Fill `state` in and both clauses tighten by themselves.
+ */
+const RESIDENCE = {
+  country: "United States",
+  state: "",
+} as const;
+
 export const LEGAL = {
   /**
    * The party the contract is with. A registered company limits personal liability in a way
@@ -17,15 +36,21 @@ export const LEGAL = {
   entity: "Biobodinc",
   entityKind: "individual" as "individual" | "company",
 
+  residence: RESIDENCE,
+
   /**
-   * Governing law and the courts that hear a dispute. Deliberately blank rather than filled
-   * with a plausible guess: for an individual publisher the defensible choice is the state you
-   * actually live in, because a forum with no real connection to either party is the kind of
-   * clause a court disregards. Naming the wrong state makes this weaker than naming none, so
-   * it renders as a visible placeholder until the real one is known.
+   * The body of law these documents are read under. Phrased as the publisher's state of
+   * residence rather than as the country, so that it names a determinate body of contract
+   * law without naming a state that might be the wrong one.
    */
-  jurisdiction: "",
-  courts: "",
+  jurisdiction: RESIDENCE.state
+    ? `the State of ${RESIDENCE.state}, ${RESIDENCE.country}`
+    : `the publisher's state of residence in the ${RESIDENCE.country}`,
+
+  /** The courts that hear a dispute. */
+  courts: RESIDENCE.state
+    ? `the state and federal courts sitting in ${RESIDENCE.state}`
+    : "the state and federal courts of that state",
 
   /**
    * Where legal, privacy and security notices are received. One mailbox for all three: a
@@ -48,7 +73,7 @@ export const LEGAL = {
   minimumAgeEea: 16,
 
   effectiveDate: "2026-10-01",
-  lastUpdated: "2026-10-01",
+  lastUpdated: "2026-12-12",
 
   /** Flip to true only once a lawyer has actually read these. */
   reviewed: false,

@@ -23,7 +23,7 @@ from sqlalchemy import Engine
 from myai_server.api.routes import accounts, devices, oauth
 from myai_server.config import ServerSettings
 from myai_server.db import create_engine_from_env, init_db, make_session_factory
-from myai_server.email import ConsoleEmailSender, EmailSender
+from myai_server.email import EmailSender, sender_from_env
 from myai_server.state import ServerState
 
 log = logging.getLogger(__name__)
@@ -38,7 +38,7 @@ def create_app(
     email: EmailSender | None = None,
 ) -> FastAPI:
     settings = settings or ServerSettings()
-    sender = email or ConsoleEmailSender()
+    sender = email or sender_from_env()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
