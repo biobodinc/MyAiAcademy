@@ -2,14 +2,9 @@
 
 ## Reporting a vulnerability
 
-> **No security address is set up yet.** biobod.net was named for this and is not a
-> registered domain, so mail to it would bounce. Until an address exists, open a regular
-> GitHub issue and say only that you have found a security problem and would like somewhere
-> private to send it — do not put the details in the issue.
-
-Email **[security address not set up yet]** with what you found and how to reproduce it.
-Please do not open a public issue for a security problem, and please give us a chance to fix
-it before publishing.
+Email **biobodinc@gmail.com** with what you found and how to reproduce it. Please do not
+open a public issue for a security problem, and please give us a chance to fix it before
+publishing.
 
 We will acknowledge your report within 7 days and tell you what we intend to do about it. We
 have no bug bounty and cannot pay for reports. What we will do is credit you when the fix

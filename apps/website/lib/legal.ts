@@ -28,15 +28,17 @@ export const LEGAL = {
   courts: "",
 
   /**
-   * Where legal, privacy and security notices are received. Blank until an address that
-   * actually receives mail exists: biobod.net is not registered, so MyAIcontact@biobod.net
-   * would have bounced, and a privacy policy that names an unreachable contact fails the
-   * obligation it is there to meet. Blank renders as a visible placeholder, which is at least
-   * honest; a dead address looks fine and is not.
+   * Where legal, privacy and security notices are received. One mailbox for all three: a
+   * project this size splitting them would only mean three places to forget to check.
+   *
+   * It has to be an address that actually receives mail. The previous value was on a domain
+   * with no mail set up, so every message would have bounced — worse than naming none, since
+   * a policy exists partly to give people a working route to exercise their rights. Swap this
+   * for an address on biobod.net once that domain has mail routing.
    */
-  contactEmail: "",
-  privacyEmail: "",
-  securityEmail: "",
+  contactEmail: "biobodinc@gmail.com",
+  privacyEmail: "biobodinc@gmail.com",
+  securityEmail: "biobodinc@gmail.com",
 
   /**
    * 13 is the floor set by COPPA in the United States; the EU's GDPR lets member states set
