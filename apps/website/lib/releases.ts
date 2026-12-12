@@ -3,11 +3,12 @@
 /**
  * What the download page offers, and where the bytes come from.
  *
- * This used to read GitHub's public Releases API. The repository is private, so that feed
- * would answer 404 forever and the page would claim there was nothing to download while
- * installers existed. Builds are published to the site's own storage instead, and the list of
- * what was published is committed here as a manifest: no API, no token, no runtime dependency
- * on anything outside this deployment.
+ * This used to read GitHub's public Releases API, which ties the download page to the
+ * repository staying public and to a release being published there rather than to what is
+ * actually downloadable. Builds go to the site's own storage instead, and the list of what was
+ * published is committed here as a manifest: no API, no token, no runtime dependency on
+ * anything outside this deployment, and no change needed if the repository's visibility ever
+ * does change.
  *
  * The manifest holds names, sizes and hashes; it does not hold URLs. The host is one
  * environment variable, so moving the files does not mean rewriting a release record, and a

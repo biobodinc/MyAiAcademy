@@ -42,8 +42,8 @@ updated.
   you allow it in Privacy & Security; the download page says which prompt each system
   shows and what to do. Every published file is listed with its SHA-256 so it can be
   checked, which is what an unsigned build can honestly offer instead. See
-  docs/signing.md for what each option costs. The repository is private, so building it
-  yourself is not an alternative.
+  docs/signing.md for what each option costs. The source is public, so building it
+  yourself is a genuine option in the meantime.
 - **Your AI is reachable from your network only if you say so.** The service listens on
   127.0.0.1 until you turn on network access; then it starts a second, HTTPS-only listener
   with a certificate your device pins when it pairs, and it refuses this installation's own
