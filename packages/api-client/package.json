@@ -20,8 +20,8 @@
   },
   "devDependencies": {
     "openapi-typescript": "^7.13.0",
-    "typescript": "~6.0.3",
-    "vitest": "^5.0.1"
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   },
   "author": "Biobodinc (https://github.com/biobodinc)",
   "license": "Apache-2.0",

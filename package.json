@@ -18,8 +18,8 @@
     "api:types": "pnpm --filter @myai/api-client run generate"
   },
   "devDependencies": {
-    "prettier": "^3.9.8",
-    "typescript": "~6.0.3"
+    "prettier": "^3.10.2",
+    "typescript": "~7.0.2"
   },
   "author": "Biobodinc (https://github.com/biobodinc)",
   "license": "Apache-2.0",
