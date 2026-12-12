@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Biobodinc. Part of MyAI Academy.
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans, Instrument_Serif } from "next/font/google";
 import type { ReactNode } from "react";
 
 import { SiteFooter } from "@/components/SiteFooter";
@@ -9,33 +8,6 @@ import { SiteHeader } from "@/components/SiteHeader";
 import { SITE } from "@/lib/site";
 
 import "./globals.css";
-
-/**
- * Three faces, each doing a different job — see the note at the top of `globals.css`.
- * `display: "swap"` means text is readable in the fallback face while these load, which
- * matters more here than avoiding a reflow: the fallbacks are named in `globals.css`.
- */
-const instrumentSerif = Instrument_Serif({
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-  display: "swap",
-  variable: "--font-instrument-serif",
-});
-
-const plexSans = IBM_Plex_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  display: "swap",
-  variable: "--font-plex-sans",
-});
-
-const plexMono = IBM_Plex_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  display: "swap",
-  variable: "--font-plex-mono",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.url),
@@ -68,10 +40,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html
-      lang="en"
-      className={`${instrumentSerif.variable} ${plexSans.variable} ${plexMono.variable}`}
-    >
+    <html lang="en">
       <body className="flex min-h-screen flex-col">
         <a
           href="#main"

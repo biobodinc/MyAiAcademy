@@ -12,8 +12,8 @@ import type { NextConfig } from "next";
  * is set, so a deployment without accounts keeps the tighter policy rather than inheriting
  * a hole it does not need.
  *
- * Fonts stay on `'self'`: `next/font` downloads them at build time and serves them from
- * this origin, so nothing is fetched from Google at runtime.
+ * Fonts stay on `'self'`: the woff2 files live in /public and are served from this origin,
+ * so nothing is fetched from Google at build time or at runtime.
  */
 function accountApiOrigin(): string | null {
   const configured = process.env.NEXT_PUBLIC_ACCOUNT_API?.trim();

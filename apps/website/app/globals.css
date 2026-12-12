@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./fonts.css";
 
 /* Design notes, so the next person changing this knows what is deliberate.
  *
@@ -8,6 +9,11 @@
  * what this project actually is: something that runs on your own machine, documented
  * plainly, rather than a hosted service selling itself.
  *
+ * The faces are served from /public rather than next/font/google. That import fetches from
+ * Google at build time, so a cold build with no network — CI's build — failed outright with
+ * eighteen unresolved-module errors while passing locally off a warm cache. Self-hosting
+ * removes the build-time dependency and a DNS lookup plus a TLS handshake per visitor.
+ *
  * Three faces, each with a job. A serif carries display text, because an editorial
  * voice is the opposite of a template. The body face is a grotesque with some
  * engineering character. Monospace is reserved for anything factual — versions,
@@ -15,9 +21,9 @@
  */
 
 @theme {
-  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Instrument Serif", ui-serif, Georgia, serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 
   --color-bg: var(--bg);
   --color-bg-elevated: var(--bg-elevated);
