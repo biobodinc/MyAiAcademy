@@ -11,7 +11,7 @@ explicit field list, so a new column is invisible until somebody deliberately ex
 from __future__ import annotations
 
 from datetime import datetime
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -70,6 +70,26 @@ class ResetPasswordRequest(ApiModel):
     new_password: str = Password
 
 
+class TwoFactorVerifyRequest(ApiModel):
+    """The emailed code, with the challenge that says which sign-in it finishes.
+
+    The code is accepted loosely — spaces and hyphens are stripped before it is compared —
+    so the pattern here only bounds the length. Refusing "412 993" would be a puzzle, not a
+    security measure.
+    """
+
+    challenge: str = Field(min_length=1, max_length=512)
+    code: str = Field(min_length=1, max_length=32)
+
+
+class TwoFactorRecoveryRequest(ApiModel):
+    """A recovery code, spent against an open challenge. Signing in this way turns the
+    second factor off — see `AccountService.complete_with_recovery_code`."""
+
+    challenge: str = Field(min_length=1, max_length=512)
+    recovery_code: str = Field(min_length=1, max_length=64)
+
+
 class RedeemPairingRequest(ApiModel):
     code: str = Field(min_length=8, max_length=8, pattern=r"^\d{8}$")
     device_id: str = Field(min_length=1, max_length=255)
@@ -89,6 +109,7 @@ class AccountRead(ApiModel):
     email_verified: bool
     oauth_provider: str | None
     created_at: datetime
+    two_factor_enabled: bool
 
 
 class DeviceRead(ApiModel):
@@ -117,6 +138,48 @@ class SignUpResult(AuthResult):
     """
 
     verification_email_sent: bool
+    detail: str
+
+
+class SignedInResult(AuthResult):
+    """Sign-in finished in one step: no second factor on this account."""
+
+    status: Literal["signed_in"] = "signed_in"
+
+
+class TwoFactorChallengeResult(ApiModel):
+    """Sign-in got the password right and now wants the code that was just emailed.
+
+    There is no token here, and that is the point — nothing in this response can be used
+    against any other endpoint. `challenge` identifies the half-finished sign-in and is
+    worthless without the code.
+    """
+
+    status: Literal["two_factor_required"] = "two_factor_required"
+    challenge: str
+    expires_in_seconds: int
+    detail: str
+
+
+SignInResponse = Annotated[SignedInResult | TwoFactorChallengeResult, Field(discriminator="status")]
+"""What `/sign-in` answers. A client tells the two apart by `status`, and the signed-in case
+still carries `token` and `account` exactly where it always did, so this stayed additive."""
+
+
+class TwoFactorStatusRead(ApiModel):
+    enabled: bool
+    recovery_codes_remaining: int
+
+
+class RecoveryCodesResult(ApiModel):
+    """The recovery codes, in plaintext, for the only time they can be read.
+
+    Only hashes are stored, so this response cannot be produced a second time — asking again
+    replaces the set rather than re-showing it, and any copy written down from an earlier
+    response stops working at that moment.
+    """
+
+    codes: list[str]
     detail: str
 
 
@@ -150,6 +213,7 @@ def account_read(account: Account) -> AccountRead:
         email_verified=account.email_verified_at is not None,
         oauth_provider=account.oauth_provider,
         created_at=account.created_at,
+        two_factor_enabled=account.two_factor_enabled_at is not None,
     )
 
 

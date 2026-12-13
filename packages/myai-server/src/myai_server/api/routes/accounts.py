@@ -8,6 +8,7 @@ from fastapi import APIRouter, HTTPException, status
 
 from myai_server import email as email_module
 from myai_server import oauth
+from myai_server import two_factor as two_factor_module
 from myai_server.deps import AccountDep, ServiceDep, SessionAuthDep, StateDep
 from myai_server.schemas import (
     AccountRead,
@@ -16,13 +17,21 @@ from myai_server.schemas import (
     ChangePasswordRequest,
     ForgotPasswordRequest,
     Message,
+    RecoveryCodesResult,
     ResetPasswordRequest,
+    SignedInResult,
     SignInRequest,
+    SignInResponse,
     SignUpRequest,
     SignUpResult,
+    TwoFactorChallengeResult,
+    TwoFactorRecoveryRequest,
+    TwoFactorStatusRead,
+    TwoFactorVerifyRequest,
     VerifyEmailRequest,
     account_read,
 )
+from myai_server.services import SignedIn
 
 router = APIRouter(prefix="/accounts", tags=["accounts"])
 
@@ -37,6 +46,11 @@ _REFUSED = "That email and password do not match an account."
 _NOT_SENT = (
     "No email could be sent from this server, so the link was written to the server log instead."
 )
+
+# Every way of getting a challenge wrong says this one sentence: a code that never existed,
+# one that expired, one spent already, one belonging to a different sign-in, and a challenge
+# killed by too many wrong guesses. Telling them apart would say whether a guess was close.
+_BAD_CODE = "That code is wrong, or it has expired. Sign in again to get a new one."
 
 
 @router.post("/sign-up", response_model=SignUpResult, status_code=status.HTTP_201_CREATED)
@@ -75,13 +89,122 @@ def sign_up(body: SignUpRequest, service: ServiceDep, state: StateDep) -> SignUp
     )
 
 
-@router.post("/sign-in", response_model=AuthResult)
-def sign_in(body: SignInRequest, service: ServiceDep) -> AuthResult:
+@router.post("/sign-in", response_model=SignInResponse)
+def sign_in(body: SignInRequest, service: ServiceDep, state: StateDep) -> SignInResponse:
+    """Check the password, then either sign in or ask for the emailed code.
+
+    **The second-factor path fails closed.** If the code cannot be mailed, this answers 503
+    and no session is created, rather than falling back to letting the password through on
+    its own — a second factor that disappears whenever the mail provider has a bad minute is
+    one an attacker only has to wait for. Someone locked out this way still has their
+    recovery codes, which is what they are for.
+    """
     result = service.sign_in(body.email, body.password)
     if result is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, _REFUSED)
-    account, token = result
-    return AuthResult(token=token, account=account_read(account))
+
+    if isinstance(result, SignedIn):
+        return SignedInResult(token=result.token, account=account_read(result.account))
+
+    # The address is not None here: two-factor cannot be turned on without a verified one.
+    assert result.account.email is not None
+    sent = email_module.send_two_factor_code(state.email, to=result.account.email, code=result.code)
+    if not sent:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Your password was right, but the sign-in code could not be emailed, so you "
+            "have not been signed in. Try again in a moment, or use one of your recovery "
+            "codes.",
+        )
+    return TwoFactorChallengeResult(
+        challenge=result.challenge_token,
+        expires_in_seconds=two_factor_module.CODE_MINUTES * 60,
+        detail=(
+            f"Enter the {two_factor_module.CODE_DIGITS}-digit code we just emailed to "
+            f"{_obscure(result.account.email)}."
+        ),
+    )
+
+
+def _obscure(address: str) -> str:
+    """`brandon@biobod.net` as `b*****n@biobod.net`.
+
+    The page has to say where the code went — someone with two addresses needs to know which
+    inbox to open — without reprinting the whole address on a screen that may not be theirs,
+    which is the situation a second factor exists for in the first place.
+    """
+    local, _, domain = address.partition("@")
+    if not domain:
+        return address
+    if len(local) <= 2:
+        return f"{local[:1]}*@{domain}"
+    return f"{local[0]}{'*' * (len(local) - 2)}{local[-1]}@{domain}"
+
+
+@router.post("/two-factor/verify", response_model=AuthResult)
+def verify_two_factor(body: TwoFactorVerifyRequest, service: ServiceDep) -> AuthResult:
+    """Finish a sign-in with the emailed code. This is where the session is created."""
+    result = service.complete_two_factor(body.challenge, body.code)
+    if result is None:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, _BAD_CODE)
+    return AuthResult(token=result.token, account=account_read(result.account))
+
+
+@router.post("/two-factor/recovery", response_model=AuthResult)
+def use_recovery_code(body: TwoFactorRecoveryRequest, service: ServiceDep) -> AuthResult:
+    """Finish a sign-in with a recovery code, which also turns the second factor off.
+
+    Why it turns off rather than staying on is in `complete_with_recovery_code`: someone
+    using a recovery code has lost the inbox, and leaving the factor on walks them into the
+    same wall next time with one code fewer.
+    """
+    result = service.complete_with_recovery_code(body.challenge, body.recovery_code)
+    if result is None:
+        raise HTTPException(
+            status.HTTP_401_UNAUTHORIZED,
+            "That recovery code is wrong, or it has already been used. Sign in again to "
+            "start over.",
+        )
+    return AuthResult(token=result.token, account=account_read(result.account))
+
+
+@router.get("/two-factor", response_model=TwoFactorStatusRead)
+def read_two_factor(account: AccountDep, service: ServiceDep) -> TwoFactorStatusRead:
+    return TwoFactorStatusRead(
+        enabled=account.two_factor_enabled_at is not None,
+        recovery_codes_remaining=service.count_recovery_codes(account.account_id),
+    )
+
+
+@router.post("/two-factor/enable", response_model=RecoveryCodesResult)
+def enable_two_factor(account: AccountDep, service: ServiceDep) -> RecoveryCodesResult:
+    """Turn on the second factor, or re-issue the recovery codes if it is already on.
+
+    Refused until the address is confirmed. The factor *is* the inbox, so switching it on
+    for an address nobody has proved they can read is how someone locks themselves out of
+    their own account with a typo.
+    """
+    codes = service.enable_two_factor(account.account_id)
+    if codes is None:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Confirm your email address first. The sign-in code is sent there, so the "
+            "address has to be one you can read.",
+        )
+    return RecoveryCodesResult(
+        codes=codes,
+        detail=(
+            "Save these somewhere that is not your email. Each one signs you in once if you "
+            "cannot get the emailed code, and using one turns two-step sign-in off so you "
+            "can fix your address. This is the only time they can be shown."
+        ),
+    )
+
+
+@router.post("/two-factor/disable", response_model=AccountRead)
+def disable_two_factor(account: AccountDep, service: ServiceDep) -> AccountRead:
+    service.disable_two_factor(account.account_id)
+    return account_read(account)
 
 
 @router.post("/sign-out", response_model=Message)

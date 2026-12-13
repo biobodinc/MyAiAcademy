@@ -34,8 +34,17 @@ import httpx
 
 log = logging.getLogger(__name__)
 
+
+def two_factor_expiry_minutes() -> int:
+    """Imported lazily so this module keeps no import-time dependency on `two_factor`."""
+    from myai_server import two_factor
+
+    return two_factor.CODE_MINUTES
+
+
 VERIFY_SUBJECT = "Confirm your email for MyAI Academy"
 RESET_SUBJECT = "Reset your MyAI Academy password"
+TWO_FACTOR_SUBJECT = "Your MyAI Academy sign-in code"
 
 RESEND_ENDPOINT = "https://api.resend.com/emails"
 
@@ -177,6 +186,34 @@ def send_password_reset(sender: EmailSender, *, to: str, base_url: str, token: s
             "resetting because you think someone else got in, they will be signed out too.\n\n"
             "If it was not you, you do not need to do anything. Your password has not "
             "changed and will not change unless someone follows that link."
+        ),
+    )
+
+
+def send_two_factor_code(sender: EmailSender, *, to: str, code: str) -> bool:
+    """Send the six digits that finish a sign-in.
+
+    No link, deliberately. Every other message this server sends carries one, which is
+    exactly what makes this one worth keeping clean: someone who has learned that a mail
+    from us is something you click is the easiest person in the world to phish with a mail
+    that looks like this one. There is nothing to click here, and the text says so.
+
+    The subject line carries the word "sign-in" rather than the code itself. A code in a
+    subject shows up on a lock screen, which is convenient right up to the moment the phone
+    is face-up on a desk that is not yours.
+    """
+    return _deliver(
+        sender,
+        to,
+        TWO_FACTOR_SUBJECT,
+        (
+            f"Your sign-in code is {code}\n\n"
+            f"Type it into the page that asked for it. It works once and expires in "
+            f"{two_factor_expiry_minutes()} minutes.\n\n"
+            "We will never ask you for this code by email, by message or on the phone, and "
+            "there is nothing to click in this message. If you did not just try to sign in, "
+            "somebody has your password: nobody can get in without this code, but you should "
+            "change that password now."
         ),
     )
 

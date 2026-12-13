@@ -53,6 +53,43 @@ than claiming to have sent mail. That is a usable state for testing and an unacc
 production, because password reset depends on the mail actually arriving: without it, anyone
 who forgets their password is locked out until you fish their link out of a log.
 
+**Two-step sign-in needs mail that actually leaves.** It cannot be turned on for an address
+that has not been confirmed, and when it is on, a sign-in whose code cannot be sent is refused
+with 503 rather than falling back to the password alone. So on a deployment with no Resend
+key, an account with two-step sign-in on can only get in with a recovery code.
+
+## Two-step sign-in
+
+Off by default, turned on per account from the account page. With it on, `POST
+/accounts/sign-in` stops returning a session: it answers
+
+```json
+{ "status": "two_factor_required", "challenge": "…", "expires_in_seconds": 600, "detail": "…" }
+```
+
+and mails a six-digit code. The website posts the challenge and the code to
+`/accounts/two-factor/verify`, and **that** is where the session is created. A client tells
+the two outcomes apart by `status`; the one-step reply still carries `token` and `account`
+exactly where it always did, so this was an additive change.
+
+The second factor is the account's email inbox, which is worth being precise about. It stops
+the attack that actually happens — a password reused on a site that was breached — because the
+password alone is no longer enough. It does not stop someone who already has the inbox, and it
+cannot: that person can reset the password instead. The bar moves from "password" to "password
+and inbox", which is where password reset already sat.
+
+An authenticator app would move it further, to something not reachable by mail at all. Nothing
+here is in its way: `two_factor_enabled_at` records that a second factor is on, not which kind.
+
+Turning it on issues ten single-use **recovery codes**, shown once and stored only as hashes.
+Signing in with one turns two-step sign-in off, deliberately — someone reaching for a recovery
+code has lost the inbox, and leaving the factor on would walk them into the same wall on the
+next sign-in with one code fewer, until they ran out and lost the account.
+
+Guessing is stopped by a counter, not by length: five wrong codes kill the challenge and the
+password has to be presented again. Wrong recovery codes count against the same limit, so that
+endpoint is not a way around it.
+
 ## Then one variable on the website
 
 ```
@@ -108,5 +145,10 @@ to run, this needs Alembic — the same way `myai_core` already manages the loca
 - **No rate limiting beyond the reset throttle.** `POST /accounts/forgot-password` will not mail
   the same account twice inside a minute, which stops it being used to flood an inbox. Sign-in
   itself has no attempt limit; that wants a counter the server does not have yet, and the
-  honest summary is that brute-force protection currently rests on the password minimum and on
-  Argon2id being slow.
+  honest summary is that brute-force protection currently rests on the password minimum, on
+  Argon2id being slow, and — where it is turned on — on two-step sign-in. A two-factor
+  _challenge_ does have an attempt limit, because six digits would be guessable without one.
+- **No throttle on the sign-in code mail.** Someone who knows an address and its password can
+  make the server mail that inbox a code repeatedly. That is a narrower hole than the reset
+  endpoint had — it needs the password first — but it is the same shape, and it wants the same
+  throttle.

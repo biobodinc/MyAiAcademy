@@ -11,6 +11,7 @@ import { type Account, ApiError, api, clearToken, storedToken } from "@/lib/acco
 import { Activity } from "./Activity";
 import { ChangePassword } from "./ChangePassword";
 import { Devices } from "./Devices";
+import { TwoFactor } from "./TwoFactor";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -108,6 +109,15 @@ export function AccountView() {
           whenever its session would have run out.
         </p>
         <Devices token={token} />
+      </Section>
+
+      <Section title="Two-step sign-in">
+        <p className="mt-3 max-w-xl text-fg-muted">
+          With this on, signing in needs your password and a code emailed to you. That stops someone
+          who has only the password — which is what a password reused on a site that was breached
+          amounts to.
+        </p>
+        <TwoFactor token={token} emailVerified={account.email_verified} />
       </Section>
 
       <Section title="Password">

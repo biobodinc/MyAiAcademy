@@ -37,6 +37,15 @@ class Account(Base):
     )
     """When the address was proven. None means the sign-up link has not been followed yet."""
 
+    two_factor_enabled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    """When a second factor was turned on. None means a password alone signs this account in.
+
+    A timestamp rather than a boolean because the audit log should be able to say *when* the
+    protection on an account changed, and a bare flag throws that away the moment it flips.
+    """
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(UTC)
     )
@@ -64,6 +73,14 @@ class Account(Base):
 
     password_resets: Mapped[list["PasswordReset"]] = relationship(
         "PasswordReset", back_populates="account", cascade="all, delete-orphan"
+    )
+
+    two_factor_challenges: Mapped[list["TwoFactorChallenge"]] = relationship(
+        "TwoFactorChallenge", back_populates="account", cascade="all, delete-orphan"
+    )
+
+    recovery_codes: Mapped[list["RecoveryCode"]] = relationship(
+        "RecoveryCode", back_populates="account", cascade="all, delete-orphan"
     )
 
 
@@ -258,6 +275,82 @@ class PasswordReset(Base):
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     account: Mapped["Account"] = relationship("Account", back_populates="password_resets")
+
+
+class TwoFactorChallenge(Base):
+    """A sign-in that has got past the password and is waiting on the emailed code.
+
+    This row *is* the half-finished sign-in. The password has already been checked when it is
+    written, so the challenge token it carries is a real credential — hold it and the right
+    six digits and you are in. Hence the same handling as every other bearer secret here:
+    stored as a hash, single use, short lived.
+
+    The code is hashed too, which is worth a word because six digits is a small space and a
+    hash of it is trivially reversible by trying all million. That is not what the hashing is
+    for. It is for the case where this table is read but not written — a backup, a replica, a
+    log of a query — where the attacker still has to find the matching account and spend the
+    attempts before the row expires. `failed_attempts` is the control that actually stops
+    guessing; the hash just removes the free gift of a plaintext code sitting in a dump.
+    """
+
+    __tablename__ = "two_factor_challenges"
+
+    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+    account_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("accounts.account_id"), nullable=False, index=True
+    )
+
+    code_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
+
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    failed_attempts: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    """Wrong codes entered against this challenge. A handful of tries, then it is dead and
+    the password has to be presented again — which is what keeps a million-code space from
+    being searchable."""
+
+    account: Mapped["Account"] = relationship("Account", back_populates="two_factor_challenges")
+
+
+class RecoveryCode(Base):
+    """One single-use way back in for someone who cannot receive the emailed code.
+
+    Codes are shown once, at the moment two-factor is turned on, and stored only as hashes —
+    so this table cannot be read back into a working set, and a lost code is lost rather than
+    recoverable. Unlike the six-digit challenge code, these are long enough that the hash is
+    doing real work on its own.
+
+    They exist because the second factor here is an inbox, and an inbox can fail in ways the
+    account holder did not choose: a provider outage, a forwarding loop, a spam filter that
+    starts eating these one Tuesday. Without a way around that, turning on two-factor would
+    mean accepting a small chance of losing the account outright, and a security feature
+    people are afraid to enable protects nobody.
+    """
+
+    __tablename__ = "recovery_codes"
+
+    code_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+
+    account_id: Mapped[str] = mapped_column(
+        String(16), ForeignKey("accounts.account_id"), nullable=False, index=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(UTC)
+    )
+
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    """Spent codes are kept rather than deleted, so the account page can say how many are
+    left and the audit log has something to point at."""
+
+    account: Mapped["Account"] = relationship("Account", back_populates="recovery_codes")
 
 
 class OAuthFlow(Base):

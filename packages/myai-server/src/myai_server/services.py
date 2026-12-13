@@ -15,11 +15,12 @@ from __future__ import annotations
 
 import secrets
 import string
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy.orm import Session as DbSession
 
-from myai_server import oauth, passwords, tokens
+from myai_server import oauth, passwords, tokens, two_factor
 from myai_server.models import (
     Account,
     AuditEvent,
@@ -28,7 +29,9 @@ from myai_server.models import (
     OAuthFlow,
     PairingCode,
     PasswordReset,
+    RecoveryCode,
     Session,
+    TwoFactorChallenge,
 )
 
 WEB_SESSION_DAYS = 30
@@ -54,6 +57,31 @@ MAX_PAIRING_ATTEMPTS = 10
 # Long enough to walk to the other device and type it, short enough that a code left on screen
 # does not stay dangerous.
 PAIRING_CODE_MINUTES = 10
+
+
+@dataclass(frozen=True, slots=True)
+class SignedIn:
+    """A finished sign-in: here is the session."""
+
+    account: Account
+    token: str
+
+
+@dataclass(frozen=True, slots=True)
+class TwoFactorRequired:
+    """A sign-in that got the password right and now has to prove the inbox.
+
+    `code` is in here so the caller can mail it, and for no other reason. It must not reach a
+    response: a server that hands back the code it just emailed has a second factor in name
+    only, and the one place that would show up is the only place it matters.
+    """
+
+    account: Account
+    challenge_token: str
+    code: str
+
+
+SignInOutcome = SignedIn | TwoFactorRequired
 
 
 def generate_account_id() -> str:
@@ -144,11 +172,16 @@ class AccountService:
         token = self.create_email_verification(account.account_id, account.email)
         return account, token
 
-    def sign_in(self, email: str, password: str) -> tuple[Account, str] | None:
-        """Check an address and password, and start a session if they are right.
+    def sign_in(self, email: str, password: str) -> SignInOutcome | None:
+        """Check an address and password, and either start a session or ask for the code.
 
         Returns None for both "no such account" and "wrong password", having spent the same
         work either way — the caller must not be able to tell which it was.
+
+        When the account has a second factor, this returns `TwoFactorRequired` and **no
+        session exists yet**. That ordering is the whole feature: the session is created in
+        `complete_two_factor`, after the code, so a correct password on its own never
+        produces a credential that can be used anywhere.
         """
         account = self.get_account_by_email(email.strip().lower())
         stored = account.password_hash if account else None
@@ -162,9 +195,14 @@ class AccountService:
             # available to upgrade the stored cost.
             account.password_hash = passwords.hash_password(password)
 
+        if account.two_factor_enabled_at is not None:
+            challenge_token, code = self.begin_two_factor(account.account_id)
+            self._log_event(account.account_id, "two_factor_requested")
+            return TwoFactorRequired(account=account, challenge_token=challenge_token, code=code)
+
         token = self.create_session(account.account_id, days=WEB_SESSION_DAYS)
         self._log_event(account.account_id, "sign_in")
-        return account, token
+        return SignedIn(account=account, token=token)
 
     def get_account(self, account_id: str) -> Account | None:
         """Get account by ID."""
@@ -249,6 +287,199 @@ class AccountService:
             row.revoked_at = now
         self.session.flush()
         return len(live)
+
+    # --- two-factor ---------------------------------------------------------------------
+
+    def begin_two_factor(self, account_id: str) -> tuple[str, str]:
+        """Open a challenge. Returns (challenge token to hand out, code to email).
+
+        Any challenge already outstanding for this account is spent first. Otherwise asking
+        for a second code would leave the first one working, and two live codes is twice the
+        guessing surface for no benefit to anyone — the person who just clicked "send it
+        again" is going to use the newest mail.
+        """
+        now = datetime.now(UTC)
+        for row in (
+            self.session.query(TwoFactorChallenge)
+            .filter_by(account_id=account_id, used_at=None)
+            .all()
+        ):
+            row.used_at = now
+
+        token, token_hash = tokens.new_token()
+        code = two_factor.new_code()
+        self.session.add(
+            TwoFactorChallenge(
+                token_hash=token_hash,
+                account_id=account_id,
+                code_hash=tokens.hash_token(code),
+                expires_at=now + timedelta(minutes=two_factor.CODE_MINUTES),
+            )
+        )
+        self.session.flush()
+        return token, code
+
+    def _live_challenge(self, challenge_token: str) -> TwoFactorChallenge | None:
+        row = (
+            self.session.query(TwoFactorChallenge)
+            .filter_by(token_hash=tokens.hash_token(challenge_token))
+            .first()
+        )
+        if row is None or row.used_at is not None:
+            return None
+        if datetime.now(UTC) > _aware(row.expires_at):
+            return None
+        if row.failed_attempts >= two_factor.MAX_ATTEMPTS:
+            return None
+        return row
+
+    def complete_two_factor(self, challenge_token: str, code: str) -> SignedIn | None:
+        """Spend a challenge with the emailed code and sign in.
+
+        A wrong code is counted against the challenge rather than ignored, and the challenge
+        dies at `MAX_ATTEMPTS`. That counter is what makes six digits safe; without it this
+        is a million-guess space with a ten-minute window, which a script would walk through
+        in well under that.
+
+        The comparison is `secrets.compare_digest` over the hashes. Codes are short enough
+        that a timing side-channel on a plain `==` is not the likeliest way in, but there is
+        no reason to leave it there when the constant-time call is the same length.
+        """
+        row = self._live_challenge(challenge_token)
+        if row is None:
+            return None
+
+        if not secrets.compare_digest(
+            row.code_hash, tokens.hash_token(two_factor.normalise_code(code))
+        ):
+            row.failed_attempts += 1
+            self._log_event(row.account_id, "two_factor_failed")
+            self.session.flush()
+            return None
+
+        account = self.get_account(row.account_id)
+        if account is None:  # pragma: no cover - the foreign key makes this unreachable
+            return None
+
+        row.used_at = datetime.now(UTC)
+        token = self.create_session(account.account_id, days=WEB_SESSION_DAYS)
+        self._log_event(account.account_id, "sign_in", details="second factor: email code")
+        self.session.flush()
+        return SignedIn(account=account, token=token)
+
+    def complete_with_recovery_code(self, challenge_token: str, code: str) -> SignedIn | None:
+        """Spend a challenge with a recovery code instead of the emailed one.
+
+        Signing in this way **turns the second factor off**, and says so on the page that
+        offers it. Someone reaching for a recovery code has lost access to the inbox the
+        codes exist to work around; leaving two-factor on would send them straight back to
+        the same wall on their next sign-in, one recovery code poorer each time, until they
+        run out and lose the account for good. Turning it off puts them somewhere they can
+        fix the address and switch it back on deliberately.
+
+        A wrong recovery code counts against the challenge exactly like a wrong emailed
+        code, so this is not a way around the attempt limit.
+        """
+        row = self._live_challenge(challenge_token)
+        if row is None:
+            return None
+
+        typed = two_factor.normalise_recovery_code(code)
+        if not typed:
+            row.failed_attempts += 1
+            self.session.flush()
+            return None
+
+        match = (
+            self.session.query(RecoveryCode)
+            .filter_by(account_id=row.account_id, code_hash=tokens.hash_token(typed), used_at=None)
+            .first()
+        )
+        if match is None:
+            row.failed_attempts += 1
+            self._log_event(row.account_id, "recovery_code_failed")
+            self.session.flush()
+            return None
+
+        account = self.get_account(row.account_id)
+        if account is None:  # pragma: no cover - the foreign key makes this unreachable
+            return None
+
+        now = datetime.now(UTC)
+        match.used_at = now
+        row.used_at = now
+        account.two_factor_enabled_at = None
+        self._log_event(
+            account.account_id,
+            "two_factor_disabled",
+            details="recovery code used; two-factor turned off",
+        )
+        token = self.create_session(account.account_id, days=WEB_SESSION_DAYS)
+        self._log_event(account.account_id, "sign_in", details="second factor: recovery code")
+        self.session.flush()
+        return SignedIn(account=account, token=token)
+
+    def enable_two_factor(self, account_id: str) -> list[str] | None:
+        """Turn on the second factor and issue a fresh set of recovery codes.
+
+        None when the account cannot have it: no address, or an address nobody has proved
+        they can read. Turning on a factor that depends on an inbox without first checking
+        that the inbox arrives is how someone locks themselves out on the spot, and the
+        unverified case is exactly the one where the address might have a typo in it.
+
+        Already on is not an error — it re-issues the codes, which is the only way to get a
+        new set and is what the account page's "generate new codes" does.
+        """
+        account = self.get_account(account_id)
+        if account is None or account.email is None or account.email_verified_at is None:
+            return None
+
+        already_on = account.two_factor_enabled_at is not None
+        account.two_factor_enabled_at = account.two_factor_enabled_at or datetime.now(UTC)
+        codes = self._replace_recovery_codes(account_id)
+        self._log_event(
+            account_id,
+            "recovery_codes_regenerated" if already_on else "two_factor_enabled",
+        )
+        self.session.flush()
+        return codes
+
+    def disable_two_factor(self, account_id: str) -> bool:
+        """Turn the second factor off and destroy the recovery codes with it.
+
+        The codes go too, deliberately. A code printed out last year is a way into the
+        account, and leaving a pile of them live after someone has turned the feature off —
+        possibly because they think it is no longer protecting anything — is a credential
+        nobody is keeping track of any more.
+        """
+        account = self.get_account(account_id)
+        if account is None or account.two_factor_enabled_at is None:
+            return False
+        account.two_factor_enabled_at = None
+        self.session.query(RecoveryCode).filter_by(account_id=account_id).delete()
+        self._log_event(account_id, "two_factor_disabled")
+        self.session.flush()
+        return True
+
+    def _replace_recovery_codes(self, account_id: str) -> list[str]:
+        """Throw away whatever codes exist and mint a new set. Returns the plaintext once."""
+        self.session.query(RecoveryCode).filter_by(account_id=account_id).delete()
+        codes = two_factor.new_recovery_codes()
+        for code in codes:
+            self.session.add(
+                RecoveryCode(
+                    code_hash=tokens.hash_token(two_factor.normalise_recovery_code(code)),
+                    account_id=account_id,
+                )
+            )
+        self.session.flush()
+        return codes
+
+    def count_recovery_codes(self, account_id: str) -> int:
+        """How many codes are still unspent, for the account page to show."""
+        return (
+            self.session.query(RecoveryCode).filter_by(account_id=account_id, used_at=None).count()
+        )
 
     # --- email verification -------------------------------------------------------------
 
