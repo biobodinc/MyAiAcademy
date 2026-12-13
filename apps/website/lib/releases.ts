@@ -57,6 +57,20 @@ interface Manifest {
 const RULES: Array<{ test: RegExp; platform: Platform; label: string }> = [
   { test: /-setup\.exe$/i, platform: "windows", label: "Windows installer (.exe)" },
   { test: /\.msi$/i, platform: "windows", label: "Windows installer (.msi)" },
+  // Both Mac builds are a plain .dmg, so the architecture has to come out of the name or
+  // the page offers two identical-looking links and a Mac owner has to guess. Apple silicon
+  // is the common case and Rosetta hides the mistake; Intel hardware running the arm64
+  // build does not start at all.
+  {
+    test: /[_-](aarch64|arm64)\.dmg$/i,
+    platform: "macos",
+    label: "macOS disk image (Apple silicon)",
+  },
+  {
+    test: /[_-](x64|x86_64|amd64|intel)\.dmg$/i,
+    platform: "macos",
+    label: "macOS disk image (Intel)",
+  },
   { test: /\.dmg$/i, platform: "macos", label: "macOS disk image (.dmg)" },
   {
     test: /_arm64\.AppImage$|-aarch64\.AppImage$/i,
@@ -64,9 +78,20 @@ const RULES: Array<{ test: RegExp; platform: Platform; label: string }> = [
     label: "Linux AppImage (ARM64)",
   },
   { test: /\.AppImage$/i, platform: "linux", label: "Linux AppImage (x86-64)" },
-  { test: /_arm64\.deb$/i, platform: "linux", label: "Debian / Ubuntu package (.deb, ARM64)" },
+  {
+    test: /[_-](arm64|aarch64)\.deb$/i,
+    platform: "linux",
+    label: "Debian / Ubuntu package (.deb, ARM64)",
+  },
   { test: /\.deb$/i, platform: "linux", label: "Debian / Ubuntu package (.deb, x86-64)" },
-  { test: /\.rpm$/i, platform: "linux", label: "Fedora / RHEL package (.rpm)" },
+  // Same trap as the .dmg pair, waiting on the LINUX_ARM64 matrix leg being turned on:
+  // rpm names carry the architecture too, and the label has to, or the two collide.
+  {
+    test: /[_.-](aarch64|arm64)\.rpm$/i,
+    platform: "linux",
+    label: "Fedora / RHEL package (.rpm, ARM64)",
+  },
+  { test: /\.rpm$/i, platform: "linux", label: "Fedora / RHEL package (.rpm, x86-64)" },
   { test: /\.apk$/i, platform: "android", label: "Android package (.apk)" },
   { test: /^myai-cli-.*\.(zip|tar\.gz)$/i, platform: "cli", label: "Command-line interface" },
   { test: /^myai_cli-.*\.whl$/i, platform: "cli", label: "Command-line interface (Python wheel)" },

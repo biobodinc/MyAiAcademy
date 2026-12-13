@@ -186,3 +186,50 @@ describe("checksumsUrl", () => {
     expect(checksumsUrl(null)).toBeNull();
   });
 });
+
+/**
+ * The names release 0.1.3 really produced, copied from the build logs, plus the ARM64
+ * Linux names the `LINUX_ARM64` matrix leg adds when it is turned on.
+ *
+ * Two files that classify to the same label are not a cosmetic problem: the download page
+ * renders one link per file, so the page showed "macOS disk image (.dmg)" twice with
+ * nothing to choose between them. That only appeared once the Intel macOS leg started
+ * building again — while its runner label was retired there was one .dmg and the clash
+ * could not happen.
+ */
+describe("the names the release workflow actually produces", () => {
+  const REAL = [
+    "MyAI Academy-0.1.3-1.x86_64.rpm",
+    "MyAI Academy_0.1.3_aarch64.dmg",
+    "MyAI Academy_0.1.3_amd64.AppImage",
+    "MyAI Academy_0.1.3_amd64.deb",
+    "MyAI Academy_0.1.3_x64-setup.exe",
+    "MyAI Academy_0.1.3_x64.dmg",
+    "MyAI Academy_0.1.3_x64_en-US.msi",
+    "MyAI Academy-0.1.3-1.aarch64.rpm",
+    "MyAI Academy_0.1.3_arm64.AppImage",
+    "MyAI Academy_0.1.3_arm64.deb",
+  ];
+
+  it("classifies every one of them", () => {
+    expect(REAL.filter((name) => classifyFile(name) === null)).toEqual([]);
+  });
+
+  it("gives each a label of its own, so no two links read the same", () => {
+    const byLabel = new Map<string, string[]>();
+    for (const name of REAL) {
+      const label = classifyFile(name)!.label;
+      byLabel.set(label, [...(byLabel.get(label) ?? []), name]);
+    }
+    expect([...byLabel].filter(([, names]) => names.length > 1)).toEqual([]);
+  });
+
+  it("names the architecture on both Mac builds", () => {
+    expect(classifyFile("MyAI Academy_0.1.3_aarch64.dmg")?.label).toContain("Apple silicon");
+    expect(classifyFile("MyAI Academy_0.1.3_x64.dmg")?.label).toContain("Intel");
+  });
+
+  it("still classifies a .dmg whose name says no architecture", () => {
+    expect(classifyFile("MyAI Academy_0.1.3.dmg")?.platform).toBe("macos");
+  });
+});
