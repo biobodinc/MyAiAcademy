@@ -50,6 +50,34 @@ export function Notice({ kind, children }: { kind: "error" | "info"; children: R
   );
 }
 
+/**
+ * The line that makes signing up an agreement rather than just a button press.
+ *
+ * Deliberately a sentence next to the button and not a checkbox. What gives this force is
+ * that it is adjacent to the act, legible, and names what is being agreed to with a link
+ * that works — a tick box two inches away from the button adds a click without adding any
+ * of that. It also has to cover the provider buttons, which create an account just as much
+ * as the form does, so `action` lets the same sentence read correctly under either.
+ *
+ * Not `text-fg-muted`: a notice nobody can read is not notice. This is the same size as the
+ * other small print on the page but at full contrast.
+ */
+export function TermsAgreement({ action }: { action: string }) {
+  return (
+    <p className="text-sm text-fg">
+      By {action} you agree to the{" "}
+      <a href="/legal/terms" className="text-accent underline underline-offset-4">
+        Terms of Service
+      </a>{" "}
+      and the{" "}
+      <a href="/legal/privacy" className="text-accent underline underline-offset-4">
+        Privacy Policy
+      </a>
+      .
+    </p>
+  );
+}
+
 /** Shown wherever a page would otherwise offer a form that cannot work. */
 export function NoAccountServer() {
   return (

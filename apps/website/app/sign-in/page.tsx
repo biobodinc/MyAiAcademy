@@ -24,7 +24,7 @@ export default function SignInPage() {
       <div className="mt-10 space-y-8">
         {accountsAvailable() ? (
           <>
-            <OAuthButtons />
+            <OAuthButtons withTerms />
             <SignInForm />
           </>
         ) : (

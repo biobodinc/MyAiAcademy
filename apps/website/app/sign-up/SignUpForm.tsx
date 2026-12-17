@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-import { Field, Notice, SubmitButton } from "@/components/Form";
+import { Field, Notice, SubmitButton, TermsAgreement } from "@/components/Form";
 import { ApiError, MIN_PASSWORD_LENGTH, api, storeToken } from "@/lib/account";
 
 export function SignUpForm() {
@@ -46,6 +46,7 @@ export function SignUpForm() {
       />
       {error ? <Notice kind="error">{error}</Notice> : null}
       <SubmitButton busy={busy}>Create account</SubmitButton>
+      <TermsAgreement action="creating an account" />
       <p className="text-sm text-fg-muted">
         Already have one?{" "}
         <Link href="/sign-in" className="text-accent underline underline-offset-4">
